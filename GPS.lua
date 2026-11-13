@@ -1080,7 +1080,27 @@ local function StepText(step, active)
     end
     return step.text or ""
 end
-GPS.StepText = StepText
+
+-- A walk ending in a stacked city names the part and says when it is on
+-- another level: the map shows no height.
+function GPS.LevelNote(step, text)
+    local F = ns.GPSFloors
+    local p = step and (step.arrive or step.go)
+    if not (F and F.Describe and p and step.kind == "travel" and not step.fly) then return text end
+    local ci, x, y = SpotWorld(p)
+    if not x then return text end
+    local name, rel = F.Describe(ci, x, y)
+    if name then text = sformat(L["GPS_STEP_IN_AREA_FMT"], text, name) end
+    if rel then
+        text = sformat(L[rel == "below" and "GPS_STEP_LEVEL_BELOW_FMT" or "GPS_STEP_LEVEL_ABOVE_FMT"], text)
+    end
+    return text
+end
+
+-- A step's words as shown.
+function GPS.StepText(step, active)
+    return GPS.LevelNote(step, StepText(step, active))
+end
 GPS.PlayerWorldPos = function() return PlayerWorldPos() end
 
 TrackStep = function(index)
@@ -1889,6 +1909,12 @@ local function Tick()
     local there = StepText(step, true) == (step.text or "")
     if route.there ~= there then
         route.there = there
+        Refresh()
+    end
+    -- So does the level it names, as the player climbs or descends.
+    local levelNote = GPS.LevelNote(step, "")
+    if route.levelNote ~= levelNote then
+        route.levelNote = levelNote
         Refresh()
     end
     -- A zone is reached when you are in it, wherever its map's middle is;
@@ -3656,7 +3682,7 @@ local function Render(container)
         row.learnID = step.kind == "learn" and not route.arrived and step.nodeID or nil
         if not row.learnID then row.drop:Hide() end
         row.text:SetWidth(mmax(40, listW - 12 - row.num:GetWidth() - ((cast or row.learnID) and 32 or 6)))
-        row.text:SetText(StepText(step, active))
+        row.text:SetText(GPS.StepText(step, active))
         local rowH = mmax(rowBase, (row.text:GetStringHeight() or 0) + 8)
         row:SetHeight(rowH)
         local ink = GPS.Ink(container)
@@ -6455,7 +6481,7 @@ function Look.RenderEra(f)
         for i = hideDone and at or 1, #items do
             local active = at == i and not route.arrived
             n = n + 1
-            row, w, tall = Look.EraRow(f, n, StepText(items[i], active), (active or route.arrived) and 1 or (i < at and 0.5 or 0.8), tall,
+            row, w, tall = Look.EraRow(f, n, GPS.StepText(items[i], active), (active or route.arrived) and 1 or (i < at and 0.5 or 0.8), tall,
                                        scale, lineH)
             row.index = (not route.arrived) and i or nil
             Look.ShadeLine(row)
@@ -6630,7 +6656,7 @@ RenderDock = function(f)
                 Look.Restyle(row.dash, look, 10, "ObjectiveTrackerLineFont", scale)
                 row.dash:SetText(dash)
                 row.index = (not route.arrived) and i or nil
-                row.text:SetText(StepText(items[i], (route.active or 1) == i and not route.arrived))
+                row.text:SetText(GPS.StepText(items[i], (route.active or 1) == i and not route.arrived))
                 local cast = SetupCast(row.cast, items[i], (route.active or 1) == i and not route.arrived,
                                        i >= (route.active or 1) and not route.arrived)
                 row.text:SetWidth(mmax(40, lineW - (row.dash:GetStringWidth() or 8) - (cast and 24 or 0)))

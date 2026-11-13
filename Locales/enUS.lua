@@ -17,6 +17,11 @@ L["GPS_STEP_TRAVEL_FMT"]                = "Travel to %s"
 L["GPS_STEP_FLY_TO_FMT"]                = "Fly to %s"
 L["GPS_STEP_RIDE_TO_FMT"]               = "Ride to %s"
 L["GPS_STEP_WALK_TO_FMT"]               = "Walk to %s"
+-- A walk into a city with stacked floors: the step, then the part of the
+-- city it ends in; and that it ends on another level than the player's.
+L["GPS_STEP_IN_AREA_FMT"]               = "%s in %s"
+L["GPS_STEP_LEVEL_BELOW_FMT"]           = "%s, on a lower level"
+L["GPS_STEP_LEVEL_ABOVE_FMT"]           = "%s, on a higher level"
 L["GPS_STEP_NO_WAY_FMT"]                = "No way found to %s from here"
 L["GPS_STEP_ARRIVE_IN_FMT"]             = "Arrive in %s"
 L["GPS_STEP_WALK_THROUGH_FMT"]          = "Walk through %s to %s"

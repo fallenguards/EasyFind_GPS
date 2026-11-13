@@ -21,6 +21,7 @@ local ZONE_NAME = 255         -- a piece with no name: the sub-zone reads as the
 local Z_WEIGHT = 200          -- Locate's score a yard off the wanted height costs
 local NAME_WEIGHT = 3000      -- and the floor named like the player's sub-zone
 local NAME_CELLS = 5          -- how far off a floor named like the sub-zone is looked for
+local PART_CELLS = 10         -- and a named floor at a spot's height, for its part's name
 local TOLD_KEPT = 256
 
 local tiles = setmetatable({}, { __mode = "v" })   -- decoded, by continent and tile key
@@ -34,6 +35,8 @@ local inside, insideN = {}, 0  -- the follower's indoor spots (Floors.Inside)
 -- What the client named a spot while the player stood there, kept once he
 -- has left: a trip's start keeps its floor (gone, the highest was taken).
 local told, toldN = {}, 0
+-- A spot's part of its city by name (false: none), as Describe found it.
+local parts, partsN = {}, 0
 
 local function Data(ci) return ns.GPSFloorData and ns.GPSFloorData[ci] end
 
@@ -376,4 +379,64 @@ function Floors.SameLevel(ci, tx, ty)
     end
     if name == 0 or not GetSubZoneText then return true end
     return Named(city, name, GetSubZoneText() or "", GetZoneText and GetZoneText() or "")
+end
+
+-- A spot of a stacked city in words, for a step: the name of its part
+-- (nil unnamed, or where the player stands in it) and "below" or "above"
+-- when it lies on another level than the player's.
+function Floors.Describe(ci, x, y)
+    local w = Floors.Want(ci, x, y, true)
+    local tz, city = w and w.z, w and w.city
+    if not tz then return nil end
+    -- Its part: the named floor at its height here, else the nearest one
+    -- (only stacked cells carry names), kept per spot.
+    local spot = SpotKey(ci, x, y)
+    local name = parts[spot]
+    if name == nil then
+        local grid = ns.GPSNavData and ns.GPSNavData[ci]
+        local k
+        for ring = 0, grid and PART_CELLS or -1 do
+            for dx = -ring, ring do
+                for dy = -ring, ring do
+                    if mabs(dx) == ring or mabs(dy) == ring then
+                        local key, cell = KeyCell(ci, x + dx * grid.cell, y + dy * grid.cell)
+                        local flat, at
+                        if key then flat, at = Cell(ci, key, cell) end
+                        for r = 0, flat and flat[at] - 1 or -1 do
+                            local fk = flat[at + 2 + 2 * r]
+                            if fk ~= 0 and fk ~= ZONE_NAME and mabs(flat[at + 1 + 2 * r] - tz) <= LEVEL_YARDS then
+                                k = fk
+                                break
+                            end
+                        end
+                    end
+                    if k then break end
+                end
+                if k then break end
+            end
+            if k then break end
+        end
+        name = k and (city.names[GetLocale and GetLocale() or "enUS"] or city.names.enUS)[k] or false
+        if partsN >= TOLD_KEPT then parts, partsN = {}, 0 end
+        parts[spot], partsN = name, partsN + 1
+    end
+    name = name or nil
+    local pci, px, py = PlayerSpot()
+    if not (pci == ci and px and GetSubZoneText) then return name, nil end
+    local sub, zone = GetSubZoneText() or "", GetZoneText and GetZoneText() or ""
+    if name == sub then name = nil end
+    -- The client names several floors alike (the Trade Quarter's rings):
+    -- the level is said only when every floor so named lies to one side.
+    local pkey, pcell = KeyCell(ci, px, py)
+    local pflat, pat
+    if pkey then pflat, pat = Cell(ci, pkey, pcell) end
+    local below, above, level = 0, 0, 0
+    for r = 0, pflat and pflat[pat] - 1 or -1 do
+        if Named(city, pflat[pat + 2 + 2 * r], sub, zone) then
+            local d = tz - pflat[pat + 1 + 2 * r]
+            if d < -LEVEL_YARDS then below = below + 1 elseif d > LEVEL_YARDS then above = above + 1 else level = level + 1 end
+        end
+    end
+    if level > 0 or (below > 0) == (above > 0) then return name, nil end
+    return name, below > 0 and "below" or "above"
 end

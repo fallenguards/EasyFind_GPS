@@ -332,5 +332,74 @@ function tests.aSpotAWalkWasCutAt_keepsTheWalksFloor()
     H.assertNil(F.Want(0, MOUTH[1], MOUTH[2]), "another route on screen: forgotten")
 end
 
+-- A spot in words (Floors.Describe): the map shows no height, so a walk's
+-- step names the part of the city it ends in and says when that is on
+-- another level than the player's.
+function tests.aSpotInWords_itsPartOfTheCityAndItsLevel()
+    local player = { x = BAT_HANDLER[1], y = BAT_HANDLER[2], sub = "Trade Quarter" }
+    local ns, env = Era(player)
+    local F = ns.GPSFloors
+    local name, rel = F.Describe(0, CAIN[1], CAIN[2])
+    H.assertEq(name, "Canals", "the auctioneer's floor is a Canals piece")
+    -- Three floors under the bat handler are all "Trade Quarter" (-66, -60,
+    -- -43) and the client tells no height: the player's own is unknown.
+    H.assertNil(rel, "the player's own level cannot be told there: nothing false is said")
+
+    player.x, player.y, player.sub = CAIN[1], CAIN[2], "Canals"
+    env._clock.now = env._clock.now + 1
+    name, rel = F.Describe(0, BAT_HANDLER[1], BAT_HANDLER[2])
+    H.assertEq(name, "Trade Quarter", "the bat handler on the ring")
+    H.assertEq(rel, "above", "over the auction house floor")
+
+    name, rel = F.Describe(0, CAIN[1], CAIN[2])
+    H.assertNil(name, "the player stands in that part: not named")
+    H.assertNil(rel, "and on that level")
+
+    player.sub = "Ruins of Lordaeron"
+    env._clock.now = env._clock.now + 1
+    name, rel = F.Describe(0, CAIN[1], CAIN[2])
+    H.assertEq(name, "Canals")
+    H.assertEq(rel, "below", "from the Ruins over it")
+end
+
+function tests.aSpotInWords_outsideAStackedCityOrWithNoSpawnBeside_saysNothing()
+    local ns = Era({ x = BAT_HANDLER[1], y = BAT_HANDLER[2], sub = "Trade Quarter" })
+    H.assertNil(ns.GPSFloors.Describe(0, -9000, 400), "Elwynn: no floors stack")
+    H.assertNil(ns.GPSFloors.Describe(0, 1500.0, 150.0), "no spawn within reach gives it a height")
+end
+
+-- Only stacked cells carry names: a spot on a single floor takes the
+-- nearest named floor at its height.
+function tests.aSpotOnASingleFloor_takesItsPartFromTheFloorsBeside()
+    for _, client in ipairs(CLIENTS) do
+        local ns = Load(client, { sub = "" })
+        H.assertEq(ns.GPSFloors.Describe(0, 1491.7, 273.2), "The Apothecarium", client.floors .. ": Malcomb Wynn")
+        H.assertEq(ns.GPSFloors.Describe(0, 1482.4, 273.9), "The Apothecarium", client.floors .. ": Lavinia Crowe")
+    end
+end
+
+-- With the player outside the city the part is still named, the level not.
+function tests.aSpotInWords_fromOutsideTheCity_namesThePartOnly()
+    local ns = Era({ x = -9000, y = 400, sub = "Goldshire", zone = "Elwynn Forest" })
+    local name, rel = ns.GPSFloors.Describe(0, CAIN[1], CAIN[2])
+    H.assertEq(name, "Canals")
+    H.assertNil(rel, "no level of the player's to compare")
+end
+
+-- The window, the tracker and the world pin show GPS.StepText, which adds
+-- the words; the active step is redrawn when they change.
+function tests.theShownStep_carriesThoseWords()
+    local f = assert(io.open(H.Path("GPS.lua"), "rb"))
+    local src = f:read("*a"):gsub("\r\n", "\n")
+    f:close()
+    H.assertTrue(src:find("function GPS.StepText(step, active)\n    return GPS.LevelNote(step, StepText(step, active))", 1, true) ~= nil,
+        "the shown text is the step's own with the level note")
+    local _, shown = src:gsub("GPS%.StepText%(", "")
+    H.assertTrue(shown >= 4, "the rows draw GPS.StepText: " .. shown)
+    H.assertNil(src:find("SetText(StepText(", 1, true), "no row draws the bare text")
+    H.assertTrue(src:find("local levelNote = GPS.LevelNote(step, \"\")\n    if route.levelNote ~= levelNote then", 1, true) ~= nil,
+        "the active step redraws as the player changes level")
+end
+
 local pass, fail, failures = H.runSuite("GPS floors", tests)
 return { pass = pass, fail = fail, failures = failures }

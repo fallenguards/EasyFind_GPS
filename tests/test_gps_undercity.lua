@@ -80,7 +80,7 @@ local function StepTextAt(pos)
         sizes[#sizes + 1] = assert(src:match("\n(" .. name .. "[^\n]*)"), name)
     end
     local s = assert(src:find("-- A spot's world place", 1, true), "SpotWorld not in GPS.lua")
-    local e = assert(src:find("GPS.StepText = StepText", s, true), "end of StepText not found")
+    local e = assert(src:find("-- A walk ending in a stacked city", s, true), "end of StepText not found")
     local env = setmetatable({
         ns = {}, L = {}, GPS = {}, sformat = string.format,
         PlayerWorldPos = function() return 0, pos.x, pos.y end,
