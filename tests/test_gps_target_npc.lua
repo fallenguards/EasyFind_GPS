@@ -134,7 +134,7 @@ local function fresh(opts)
     ns.ShowHintTooltip = function(owner, _, title) hint.owner, hint.title = owner, title end
     ns.HideHintTooltip = function() hint.owner = nil end
     H.loadModule("Arrow.lua", env, ns)
-    local w = { Arrow = ns.GPSArrow, player = player, state = state, combat = combat, ticks = ticks, db = db,
+    local w = { Arrow = ns.GPSArrow, env = env, player = player, state = state, combat = combat, ticks = ticks, db = db,
                 menu = menu, frames = frames, tip = tip, hint = hint, cooldowns = cooldowns, units = units,
                 bags = bags, faces = faces }
     function w.button(i)
@@ -170,7 +170,8 @@ function tests.nearTheNpc_aTargetButtonTargetsAndSkullsIt()
     H.assertTrue(btn:IsShown())
     H.assertEq(btn:GetAttribute("type"), "macro")
     H.assertEq(btn:GetAttribute("macrotext"),
-        "/cleartarget\n/targetexact Kelm Hargunth\n/tm [@target,exists] !8", "cleared first, then the skull kept if it has one")
+        "/cleartarget\n/targetexact Kelm Hargunth\n/cleartarget [dead]\n/tm [@target,exists] !8",
+        "cleared first, a corpse let go, then the skull kept if it has one")
     w.far()
     w.tick()
     H.assertFalse(btn:IsShown(), "walked off: gone")
@@ -181,11 +182,45 @@ function tests.theMarkOption_noneTargetsOnly()
     local w = fresh({ mark = 0 })
     w.near()
     w.Arrow:Refresh()
-    H.assertEq(w.button():GetAttribute("macrotext"), "/cleartarget\n/targetexact Kelm Hargunth")
+    H.assertEq(w.button():GetAttribute("macrotext"), "/cleartarget\n/targetexact Kelm Hargunth\n/cleartarget [dead]")
     local star = fresh({ mark = 1 })
     star.near()
     star.Arrow:Refresh()
     H.assertTrue(star.button():GetAttribute("macrotext"):find("!1", 1, true) ~= nil)
+end
+
+-- 2026-11-30: "why does our targeting not check if dead or tapped before
+-- targeting something? why would i want to target a mob thats already
+-- dead". A name alone lets the game pick, a corpse or another player's
+-- kill included: with a living, untapped one's nameplate up the press
+-- aims at that very unit, and a corpse the name lands on is let go.
+function tests.aLivingUntappedOneInView_isAimedAtByItsUnit_notByName()
+    local w = fresh({ mark = 0 })
+    w.state.route = nil
+    w.env.UnitIsTapDenied = function(unit) return unit == "nameplate3" end
+    w.env.UnitIsUnit = function(a, b) return a == b end
+    w.units.plates.nameplate3 = "Galak Messenger"
+    w.Arrow.SetTargets({ { name = "Galak Messenger", kind = "kill" } })
+    H.assertEq(w.button(1):GetAttribute("macrotext"), "/cleartarget\n/targetexact Galak Messenger\n/cleartarget [dead]",
+        "the only one in view is another player's kill: by name, a corpse let go")
+    w.units.plates.nameplate7 = "Galak Messenger"
+    w.tick()
+    H.assertEq(w.button(1):GetAttribute("macrotext"),
+        "/cleartarget\n/target [@nameplate7,exists,nodead]\n/targetexact [noexists] Galak Messenger\n/cleartarget [dead]",
+        "a living, untapped one: that unit, the name only when it is gone by the press")
+end
+
+function tests.aFightStarting_putsTheMacroBackOnTheName()
+    local w = fresh({ mark = 0 })
+    w.state.route = nil
+    w.units.plates.nameplate7 = "Galak Messenger"
+    w.Arrow.SetTargets({ { name = "Galak Messenger", kind = "kill" } })
+    H.assertTrue(w.button(1):GetAttribute("macrotext"):find("@nameplate7", 1, true) ~= nil)
+    local events = w.Arrow._stack.events
+    H.assertTrue(events.hears("PLAYER_REGEN_DISABLED"), "the fight's start is heard while buttons show")
+    events:GetScript("OnEvent")(events, "PLAYER_REGEN_DISABLED")
+    H.assertEq(w.button(1):GetAttribute("macrotext"), "/cleartarget\n/targetexact Galak Messenger\n/cleartarget [dead]",
+        "a plate's unit passes to another creature in a fight, where the macro cannot follow")
 end
 
 function tests.inAFight_theButtonIsNeverTouched()

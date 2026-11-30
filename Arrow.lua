@@ -275,7 +275,8 @@ local target = { btns = {}, rows = {}, closedNames = {}, useBtns = {}, closedUse
 Arrow._stack = target   -- tests
 local USE_MAX = 4
 local USE_KINDS = { item = true, spell = true, macro = true }
-local WATCHED = { "PLAYER_REGEN_ENABLED", "SPELL_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN", "BAG_UPDATE_DELAYED" }
+local WATCHED = { "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "SPELL_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN",
+                  "BAG_UPDATE_DELAYED" }
 -- Tiles, for a caller that asks for them (list.tiles: the Polestar
 -- extension): a face each in a strip, a count or mark in its corner, a bar
 -- along its foot by kind, lit while a living one of that name is near; the
@@ -528,6 +529,23 @@ local function LivingNamed(unit, name)
     if not (UnitExists and UnitExists(unit)) then return false end
     local n, dead = UnitName(unit), UnitIsDead and UnitIsDead(unit)
     return Plain(n) and Plain(dead) and not dead and n == name
+end
+
+-- A nameplate's unit of that name worth a press: living, not tapped by
+-- another player, and not the one targeted already (the press moves on).
+-- By unit token: a macro can aim at one, never at "a living one".
+local PLATE_UNITS = {}
+for i = 1, 40 do PLATE_UNITS[i] = "nameplate" .. i end
+local function Pick(name)
+    for i = 1, #PLATE_UNITS do
+        local unit = PLATE_UNITS[i]
+        if LivingNamed(unit, name) then
+            local mine = UnitIsUnit and UnitIsUnit(unit, "target")
+            local tapped = UnitIsTapDenied and UnitIsTapDenied(unit)
+            if not (Plain(mine) and mine) and not (Plain(tapped) and tapped) then return unit end
+        end
+    end
+    return nil
 end
 
 local function NearNamed(name)
@@ -784,7 +802,13 @@ local function Watch(on)
     if on and not events then
         events = CreateFrame("Frame")
         events:SetScript("OnEvent", function(_, event)
-            if event == "PLAYER_REGEN_ENABLED" then TargetTick() else UseCooldowns() end
+            if event == "PLAYER_REGEN_ENABLED" then
+                TargetTick()
+            elseif event == "PLAYER_REGEN_DISABLED" then
+                TargetTick(true)
+            else
+                UseCooldowns()
+            end
         end)
         target.events = events
     end
@@ -803,7 +827,8 @@ StackFollow = function()
     if x ~= target.x or y ~= target.y then PlaceStack(x, y) end
 end
 
-TargetTick = function()
+-- fight: a fight is starting (the last moment a macro may change).
+TargetTick = function(fight)
     if InCombatLockdown() then return end
     local rows = TargetRows()
     local mark = Arrow.TargetMark()
@@ -816,7 +841,18 @@ TargetTick = function()
         -- tile whose name the living target has, kept: the press takes the
         -- next one of that name.
         local keep = tiles and LivingNamed("target", row.name)
-        local macro = (keep and "" or "/cleartarget\n") .. "/targetexact " .. row.name
+        local macro = keep and "" or "/cleartarget\n"
+        -- A living, untapped one in view: that very unit, by name only when
+        -- it is gone by the press. Never in a fight: the macro cannot change
+        -- there and a plate's unit passes to another creature. A corpse the
+        -- name lands on is let go.
+        local unit = not fight and Pick(row.name)
+        if unit then
+            macro = macro .. "/target [@" .. unit .. ",exists,nodead]\n/targetexact [noexists] " .. row.name
+        else
+            macro = macro .. "/targetexact " .. row.name
+        end
+        macro = macro .. "\n/cleartarget [dead]"
         if mark > 0 then macro = macro .. "\n/tm [@target,exists] !" .. mark end
         if btn.macro ~= macro then
             btn.macro = macro
