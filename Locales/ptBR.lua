@@ -223,6 +223,7 @@ L["GPS_STEP_LEAVE_SANCTUM_FMT"]          = "Saia de %s: o teleportador no fim do
 L["GPS_STEP_RIDE_TO_FMT"]                = "Cavalgue até %s"
 L["GPS_STEP_WALK_TO_FMT"]                = "Caminhe até %s"
 L["GPS_ALT_CLICK_PIN"]                   = "<Alt+clique para GPS até este local>"
+L["GPS_SLASH_USAGE"]                     = "/gps 45.2 60.1 mostra o caminho até esse ponto no mapa aberto ou, com o mapa fechado, na sua zona."
 L["GPS_COG"]                             = "Engrenagem de configurações"
 L["GPS_COG_HOVER"]                       = "Ao passar o mouse"
 L["GPS_COG_TT"]                          = "Uma engrenagem nas janelas destacadas que abre o menu delas. Um clique direito também abre."

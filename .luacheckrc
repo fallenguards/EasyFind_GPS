@@ -18,6 +18,8 @@ globals = {
     "SLASH_EASYFIND1",
     "SLASH_EASYFINDCLEARCHAT1",
     "SLASH_EASYFINDNOTES1",
+    "SLASH_EASYFINDGPS1",
+    "SLASH_EASYFINDGPS2",
     "BINDING_NAME_EASYFIND_TOGGLE_FOCUS",
     "BINDING_NAME_EASYFIND_CLEAR",
     "BINDING_NAME_EASYFIND_MAP_FOCUS",
@@ -33,6 +35,7 @@ globals = {
 read_globals = {
     "GetNumQuestLogEntries", "GetQuestIndexForWatch", "GetQuestLogTitle", "QUEST_LOG",
     "QuestMapFrame_OpenToQuestDetails", "QUESTS_LABEL", "GetQuestUiMapID", "IsLoggedIn", "GetZoneText",
+    "ObjectiveTrackerFrame", "QuestMapFrame", "QuestLogFrame",
     -- WoW Lua extensions
     "bit",
     "debugstack", "debugprofilestart", "debugprofilestop", "strsplit", "strtrim", "wipe", "hooksecurefunc",

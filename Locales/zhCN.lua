@@ -223,6 +223,7 @@ L["GPS_STEP_LEAVE_SANCTUM_FMT"]          = "离开%s：使用大厅尽头的传�
 L["GPS_STEP_RIDE_TO_FMT"]                = "骑乘前往 %s"
 L["GPS_STEP_WALK_TO_FMT"]                = "步行前往 %s"
 L["GPS_ALT_CLICK_PIN"]                   = "<Alt+点击可用GPS前往此地点>"
+L["GPS_SLASH_USAGE"]                     = "/gps 45.2 60.1:指引前往已打开地图上的该位置;地图关闭时为当前区域的该位置。"
 L["GPS_COG"]                             = "设置齿轮"
 L["GPS_COG_HOVER"]                       = "悬停时"
 L["GPS_COG_TT"]                          = "弹出窗口上的齿轮，用于打开其菜单。右键单击也可以打开。"

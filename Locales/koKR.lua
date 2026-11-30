@@ -223,6 +223,7 @@ L["GPS_STEP_LEAVE_SANCTUM_FMT"]          = "%s에서 나가기: 홀 끝의 순�
 L["GPS_STEP_RIDE_TO_FMT"]                = "%s(으)로 탈것 이동"
 L["GPS_STEP_WALK_TO_FMT"]                = "%s(으)로 걸어가기"
 L["GPS_ALT_CLICK_PIN"]                   = "<Alt+클릭으로 이 위치까지 GPS>"
+L["GPS_SLASH_USAGE"]                     = "/gps 45.2 60.1: 열려 있는 지도의 해당 지점으로, 지도가 닫혀 있으면 현재 지역의 해당 지점으로 길을 안내합니다."
 L["GPS_COG"]                             = "설정 톱니바퀴"
 L["GPS_COG_HOVER"]                       = "마우스를 올리면"
 L["GPS_COG_TT"]                          = "팝아웃 창의 톱니바퀴로 메뉴를 엽니다. 오른쪽 클릭으로도 열립니다."

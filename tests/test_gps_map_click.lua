@@ -15,14 +15,22 @@ local function Load(classic)
     local ns = H.newNs(env)
     env.EasyFind._ns = ns
     local went, menus, stops = {}, {}, {}
+    local wentOpts, said, playerMap = {}, {}, { id = 1411 }
     local routeOn, menuOpen = false, false
     ns.GPS = {
-        NavigateTo = function(_, data) went[#went + 1] = data return true end,
+        NavigateTo = function(_, data, opts)
+            went[#went + 1] = data
+            wentOpts[#went] = opts or false
+            return true
+        end,
         ShowGameMenu = function(_, defs) menus[#menus + 1] = defs return true end,
         CurrentRoute = function() return routeOn and {} or nil end,
     }
     ns.GPSTrip = { Insert = function(dest) stops[#stops + 1] = dest end }
     ns.L.GPS_MAP_POINT_FMT = "%s %.1f, %.1f"
+    ns.L.GPS_SLASH_USAGE = "usage"
+    env.SlashCmdList = {}
+    env.EasyFind.Print = function(_, text) said[#said + 1] = text end
     ns.Utils.RegisterEventIfValid = function(f, event) f:RegisterEvent(event) return true end
     ns.Utils.SafeAfter = function(_, fn) fn() end
     local alt = false
@@ -73,7 +81,8 @@ local function Load(classic)
     env.WorldMapFrame = map
     local foci = {}
     env.GetMouseFoci = function() return foci end
-    env.C_Map = { GetMapInfo = function(id) return { name = "Map " .. id } end }
+    env.C_Map = { GetMapInfo = function(id) return { name = "Map " .. id } end,
+                  GetBestMapForUnit = function() return playerMap.id end }
     local tip = { lines = {} }
     function tip:HookScript(_, fn) self.onShow = fn end
     function tip:GetOwner() return self.owner end
@@ -88,6 +97,8 @@ local function Load(classic)
     return {
         went = went, map = map, tip = tip, foci = foci, scripts = scripts, turned = turned,
         menus = menus, stops = stops,
+        opts = wentOpts, said = said, playerMap = playerMap,
+        slash = function(text) env.SlashCmdList.EASYFINDGPS(text) end,
         alt = function(v) alt = v end,
         route = function(v) routeOn = v end,
         menuOpen = function(v) menuOpen = v end,
@@ -325,6 +336,49 @@ function tests.whereTheMapCallsHandlersBare_noneIsAdded()
     t.foci[1] = { owningMap = t.map, name = "Flight Master", GetPosition = function() return 0.5, 0.4 end }
     t.press("RightButton")
     H.assertEq(#t.menus, 1)
+end
+
+-- "/gps 45.2 60.1": directions to a spot by its numbers, with no map to
+-- Alt-click (2026-11-30: "ppl forced to alt click if they want arbitrary
+-- coord").
+function tests.slash_withTheMapClosed_routesOnThePlayersZone()
+    local t = Load()
+    t.map.shown = false
+    t.slash("45.2 60.1")
+    H.assertEq(#t.went, 1)
+    H.assertEq(t.went[1].mapID, 1411, "the zone the player stands in")
+    H.assertTrue(math.abs(t.went[1].x - 0.452) < 1e-9 and math.abs(t.went[1].y - 0.601) < 1e-9, "as the map shows them")
+    H.assertEq(t.went[1].name, "Map 1411 45.2, 60.1")
+    H.assertEq(t.opts[1].popout, true, "the small window: no map is up")
+end
+
+function tests.slash_withTheMapOpen_routesOnTheMapShown()
+    local t = Load()
+    t.slash("10 20")
+    H.assertEq(t.went[1].mapID, 84, "the map looked at")
+    H.assertEq(t.opts[1].popout, false, "on the map, as an Alt-click there")
+end
+
+function tests.slash_readsCommas_andANameAfterTheNumbers()
+    local t = Load()
+    t.slash("45,2 60,1 Hogger's hill")
+    H.assertTrue(math.abs(t.went[1].x - 0.452) < 1e-9 and math.abs(t.went[1].y - 0.601) < 1e-9, "a comma for the point")
+    H.assertEq(t.went[1].name, "Hogger's hill")
+    t.slash("45, 60")
+    H.assertTrue(math.abs(t.went[2].x - 0.45) < 1e-9 and math.abs(t.went[2].y - 0.6) < 1e-9, "a comma between them")
+    t.slash("45,60")
+    H.assertTrue(math.abs(t.went[3].x - 0.45) < 1e-9 and math.abs(t.went[3].y - 0.6) < 1e-9, "and with no space")
+end
+
+function tests.slash_withoutASpot_saysHowItIsUsed()
+    local t = Load()
+    for _, text in ipairs({ "", "Durotar", "145 60", "45" }) do t.slash(text) end
+    H.assertEq(#t.went, 0, "no route")
+    H.assertEq(#t.said, 4)
+    H.assertEq(t.said[1], "usage")
+    t.map.shown, t.playerMap.id = false, nil
+    t.slash("45 60")
+    H.assertEq(#t.went, 0, "no map to put it on")
 end
 
 local pass, fail, failures = H.runSuite("GPSMapClick", tests)

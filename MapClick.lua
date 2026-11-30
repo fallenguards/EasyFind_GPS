@@ -199,6 +199,29 @@ function MapClick.Install()
     end)
 end
 
+-- "/gps 45.2 60.1" and a name after it, if any: the numbers as the map
+-- shows them, a comma for the point too. nil for anything else.
+function MapClick.Coords(text)
+    local x, y, name = text:match("^%s*(%d+[%.,]?%d*)[%s,]+(%d+[%.,]?%d*)%s*(.-)%s*$")
+    x, y = x and tonumber((x:gsub(",", "."))), y and tonumber((y:gsub(",", ".")))
+    if not (x and y and x <= 100 and y <= 100) then return nil end
+    return x / 100, y / 100, name ~= "" and name or nil
+end
+
+-- On the map the world map shows while it is open, else the player's zone.
+SLASH_EASYFINDGPS1, SLASH_EASYFINDGPS2 = "/gps", "/efgps"
+SlashCmdList.EASYFINDGPS = function(text)
+    local x, y, name = MapClick.Coords(text or "")
+    local map = WorldMapFrame
+    local open = map ~= nil and map:IsShown()
+    local mapID = x and (open and map:GetMapID() or C_Map.GetBestMapForUnit("player"))
+    if not mapID then
+        EasyFind:Print(L["GPS_SLASH_USAGE"])
+        return
+    end
+    GPS:NavigateTo({ name = name or MapClick.PointName(mapID, x, y), mapID = mapID, x = x, y = y }, { popout = not open })
+end
+
 -- The world map may load after us: at login or when it arrives.
 local loader = CreateFrame("Frame")
 loader:RegisterEvent("PLAYER_LOGIN")

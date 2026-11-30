@@ -173,6 +173,7 @@ L["GPS_COG_TT"] = "A cog on the pop-out windows that opens their menu. A right-c
 L["GPS_COG_HOVER"] = "On hover"
 L["GPS_MAP_POINT_FMT"] = "%s %.1f, %.1f"
 L["GPS_ALT_CLICK_PIN"] = "<Alt click to GPS to location>"
+L["GPS_SLASH_USAGE"] = "/gps 45.2 60.1 gives directions to that spot on the open map, or in your zone with the map closed."
 L["GPS_HIDE_DONE"]                      = "Hide completed steps"
 L["GPS_HIDE_DONE_TT"]                   = "Steps already taken leave the list; the active step is first."
 L["GPS_AUTO_CLOSE"]                     = "Close the window on arrival"
