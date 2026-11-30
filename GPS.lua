@@ -7086,6 +7086,57 @@ local function IsHearthSpell(spellID)
 end
 local hearthCastAt
 
+-- The route's flight taken by itself (the setting, off unless picked):
+-- the open flight map is its next flight's master and offers where it
+-- lands. list: the map's nodes. Never while a plan is being made again.
+function GPS.TakeRouteFlight(route, list)
+    local d = DB()
+    if not (d and d.gpsAutoFly and TakeTaxiNode) then return false end
+    local state = Enum.FlightPathState
+    local here, slots = nil, {}
+    for i = 1, #list do
+        local n = list[i]
+        if n.state == state.Current then here = n.nodeID end
+        if n.nodeID and n.state == state.Reachable then slots[n.nodeID] = n.slotIndex end
+    end
+    for i = route.active or 1, #route.steps do
+        local s = route.steps[i]
+        if s.kind == "taxi" then
+            local slot = s.nodeID == here and s.toID and slots[s.toID]
+            if slot then TakeTaxiNode(slot) end
+            return slot ~= nil and slot ~= false
+        end
+    end
+    return false
+end
+
+-- A flight master who talks first ("I need a ride"): its ride picked when
+-- the route's next flight sets out from this master, so the flight map
+-- opens and TakeRouteFlight takes the flight. Shift talks as usual.
+GPS.TAXI_GOSSIP_ICON = 132057   -- Interface/GossipFrame/TaxiGossipIcon
+GPS.RIDE_NEAR = 40
+function GPS.TakeRouteRide()
+    local d = DB()
+    local G = C_GossipInfo
+    if not (d and d.gpsAutoFly and G and G.GetOptions and G.SelectOption) or IsShiftKeyDown() then return false end
+    local route = Route()
+    if not (route and route.steps and not route.arrived) then return false end
+    local from
+    for i = route.active or 1, #route.steps do
+        if route.steps[i].kind == "taxi" then from = route.steps[i].nodeID break end
+    end
+    local n = from and ns.GPSData and ns.GPSData.nodes and ns.GPSData.nodes[from]
+    local ci, x, y = PlayerWorldPos()
+    if not (n and ci and ci == n.ci and ((x - n.wx) ^ 2 + (y - n.wy) ^ 2) ^ 0.5 <= GPS.RIDE_NEAR) then return false end
+    for _, o in ipairs(G.GetOptions() or {}) do
+        if o.icon == GPS.TAXI_GOSSIP_ICON and o.gossipOptionID then
+            G.SelectOption(o.gossipOptionID)
+            return true
+        end
+    end
+    return false
+end
+
 -- Flight masters seen as known at a flight master: covers a client whose
 -- world map listing cannot say.
 local function RecordKnownFlights()
@@ -7120,7 +7171,7 @@ local function RecordKnownFlights()
         local s = route.steps[i]
         if s.kind == "taxi" and s.nodeID == here and not (s.toID and open[s.toID]) then stale = true end
     end
-    if not stale then return end
+    if not stale then return GPS.TakeRouteFlight(route, list) end
     route.via = GPS.ViaLeft(route, c.flights)
     GPS:Plan(nil, function()
         local steps, total, advice = GPS:BuildStops(route, route.via, route.wayAvoid, nil, "first")
@@ -7343,6 +7394,12 @@ do
                 local d = DB()
                 if d then d.gpsAutoClose = on or nil end
             end)
+        Check("autoFly", L["GPS_AUTO_FLY"], L["GPS_AUTO_FLY_TT"],
+            function() local d = DB() return d ~= nil and d.gpsAutoFly == true end,
+            function(on)
+                local d = DB()
+                if d then d.gpsAutoFly = on or nil end
+            end)
         Check("arriveAnyFloor", L["GPS_ARRIVE_ANY_FLOOR"], L["GPS_ARRIVE_ANY_FLOOR_TT"],
             function() local d = DB() return d ~= nil and d.gpsArriveAnyFloor == true end,
             function(on)
@@ -7439,7 +7496,7 @@ do
         for i, line in ipairs(GPS.BOX_LINES) do Place(line.key, i == 1 and 16 or 0) end
         local back = -16
         for _, key in ipairs({ "gpsTargetMark", "gpsMinimap", "gpsClickPulse", "gpsZoneSteps", "gpsDangerWarn",
-                               "gpsDangerRed", "gpsRowButton", "hideDone", "autoClose", "arriveAnyFloor" }) do
+                               "gpsDangerRed", "gpsRowButton", "hideDone", "autoClose", "arriveAnyFloor", "autoFly" }) do
             if rows[key] then
                 Place(key, back)
                 back = 0
@@ -7523,6 +7580,7 @@ EasyFind.API.On("easyfind", "mapTextSizeChanged", function() GPS.RefreshSurfaces
 
 local loginFrame = CreateFrame("Frame")
 loginFrame:RegisterEvent("TAXIMAP_OPENED")
+loginFrame:RegisterEvent("GOSSIP_SHOW")
 loginFrame:RegisterEvent("HEARTHSTONE_BOUND")
 loginFrame:RegisterEvent("PLAYER_LOGIN")
 loginFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -7553,6 +7611,10 @@ loginFrame:SetScript("OnEvent", function(self, event, unit, _, spellID)
     end
     if event == "TAXIMAP_OPENED" then
         Utils.SafeAfter(0, RecordKnownFlights)
+        return
+    end
+    if event == "GOSSIP_SHOW" then
+        GPS.TakeRouteRide()
         return
     end
     -- Bound at an innkeeper: where the character stands is where a hearth lands.
