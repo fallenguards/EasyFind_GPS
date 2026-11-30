@@ -27,7 +27,7 @@ end
 function tests.theOption_isOfferedAndPlaced()
     local src = Source()
     H.assertTrue(src:find('Check("arriveAnyFloor", L["GPS_ARRIVE_ANY_FLOOR"]', 1, true) ~= nil, "the row")
-    H.assertTrue(src:find('"autoClose", "arriveAnyFloor"', 1, true) ~= nil, "placed on the page")
+    H.assertTrue(src:find('"gpsZoneSteps", "arriveAnyFloor"', 1, true) ~= nil, "placed on the page")
 end
 
 local pass, fail, failures = H.runSuite("GPSFloorArrival", tests)

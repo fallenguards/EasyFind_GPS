@@ -7342,7 +7342,7 @@ do
         Check("gpsArrowBox", L["GPS_PLATE_SHOWN"], L["GPS_PLATE_SHOWN_TT"], GPS.ArrowBoxShown, GPS.SetArrowBox)
         for _, line in ipairs(GPS.BOX_LINES) do
             Check(line.key, line.label, nil, function() return GPS.BoxLineShown(line.key) end,
-                function(on) GPS.SetBoxLine(line.key, on) end, Under(L["GPS_PLATE_SHOWN"], line.label))
+                function(on) GPS.SetBoxLine(line.key, on) end, Under(L["GPS_BOX_LINES"], line.label))
         end
         local marks = { { label = _G["NONE"] or "None", value = 0 } }
         for i = 1, 8 do
@@ -7413,15 +7413,70 @@ do
         return rows
     end
 
+    -- The page in sections: routes, the line, its colors, the arrow, the
+    -- window. Switches of a kind share a row of ticks where the window has
+    -- one (2026-11-30: "why so many rows for the same thing").
     function OptionsPage.Build(page, kit)
         local rows = OptionsPage.Rows()
-        local colorRow = CreateFrame("Frame", nil, page)
-        colorRow:SetSize(kit.ROW_WIDTH, 24)
-        colorRow:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -6)
-        local colorHead = colorRow:CreateFontString(nil, "ARTWORK", kit.Font("GameFontNormal"))
-        colorHead:SetPoint("LEFT", colorRow, "LEFT", 8, 0)
-        colorHead:SetText(L["GPS_LINE_COLORS"])
-        local prevRow = colorRow
+        local prev
+        local function Put(frame, gap)
+            if prev then
+                frame:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, gap or 0)
+            else
+                frame:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -6)
+            end
+            prev = frame
+            return frame
+        end
+        local function Section(title)
+            local head = kit.Section and kit.Section(page, title)
+            if not head then
+                head = CreateFrame("Frame", nil, page)
+                head:SetSize(kit.ROW_WIDTH, 22)
+                local text = head:CreateFontString(nil, "ARTWORK", kit.Font and kit.Font("GameFontNormal") or "GameFontNormal")
+                text:SetPoint("BOTTOMLEFT", head, "BOTTOMLEFT", 8, 4)
+                text:SetText(title)
+            end
+            Put(head, prev and -10 or nil)
+        end
+        local function Place(key, gap)
+            local r = rows[key]
+            if not r then return end
+            local c = r.control
+            if c.kind == "choice" then
+                Put(kit.Choice(page, r.label, c.choices, c.get, c.set, c.tooltip, c.default), gap or -4)
+            else
+                Put(kit.Checkbox(page, r.label, c.get, c.set, c.tooltip), gap)
+            end
+        end
+        local function Ticks(label, keys, tooltip)
+            if not kit.Checks then
+                for _, key in ipairs(keys) do Place(key) end
+                return
+            end
+            local items = {}
+            for _, key in ipairs(keys) do
+                local r = rows[key]
+                if r then
+                    items[#items + 1] = { label = r.label, tooltip = r.control.tooltip, get = r.control.get, set = r.control.set }
+                end
+            end
+            if #items > 0 then Put(kit.Checks(page, label, items, tooltip), -4) end
+        end
+
+        Section(L["GPS_SEC_ROUTES"])
+        local avoid = {}
+        for _, kind in ipairs(OptionsPage.AvoidKinds()) do avoid[#avoid + 1] = "avoid_" .. kind end
+        -- In a section: its dropdowns together, then its switches.
+        Ticks(L["GPS_AVOID"], avoid, L["GPS_AVOID_TT"])
+        Place("click")
+        for _, key in ipairs({ "gpsDangerWarn", "gpsZoneSteps", "arriveAnyFloor", "autoFly" }) do Place(key) end
+
+        Section(L["GPS_SEC_LINE"])
+        for _, key in ipairs({ "line", "miniLine", "miniDot" }) do Place(key) end
+        for _, key in ipairs({ "gpsMinimap", "gpsDangerRed", "gpsClickPulse" }) do Place(key) end
+
+        Section(L["GPS_LINE_COLORS"])
         local swatches = {}
         local function PaintSwatches()
             local set = DB() and DB().gpsLineColors
@@ -7440,7 +7495,7 @@ do
             local label = rows["color_" .. kind].label
             local wrow = CreateFrame("Frame", nil, page)
             wrow:SetSize(kit.ROW_WIDTH, 22)
-            wrow:SetPoint("TOPLEFT", prevRow, "BOTTOMLEFT", 0, prevRow == colorRow and -2 or 0)
+            Put(wrow)
             local text = wrow:CreateFontString(nil, "OVERLAY", kit.Font("GameFontHighlightSmall"))
             text:SetPoint("LEFT", wrow, "LEFT", 8, 0)
             text:SetText(label)
@@ -7466,48 +7521,19 @@ do
                 OptionsPage.PickLineColor(kind, PaintSwatches)
             end)
             Utils.AttachDelayedTooltip(swatch, "ANCHOR_RIGHT", function() return label, L["GPS_LINE_COLOR_TT"] end)
-            prevRow = wrow
         end
         PaintSwatches()
-        -- The rest under a heading of its own: dropdowns, then switches.
-        local generalHead = page:CreateFontString(nil, "ARTWORK", kit.Font and kit.Font("GameFontNormal") or "GameFontNormal")
-        generalHead:SetPoint("TOPLEFT", prevRow, "BOTTOMLEFT", 8, -14)
-        generalHead:SetText(_G["GENERAL"] or "General")
-        local function Control(key)
-            local r = rows[key]
-            local c = r.control
-            if c.kind == "choice" then return kit.Choice(page, r.label, c.choices, c.get, c.set, c.tooltip, c.default) end
-            return kit.Checkbox(page, r.label, c.get, c.set, c.tooltip)
-        end
-        local prev, gap = generalHead, -4
-        local function Place(key, x, y)
-            local control = Control(key)
-            control:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", x or 0, y or 0)
-            prev = control
-        end
-        Place("beacon", -8, gap)
-        for _, key in ipairs({ "line", "miniLine", "miniDot", "click", "units", "textSize" }) do
-            if rows[key] then Place(key, 0, -4) end
-        end
-        Place("plateBorder", 0, -6)
-        Place("gpsArrow")
-        Place("gpsArrowBox")
-        -- The box's lines stand in under its switch.
-        for i, line in ipairs(GPS.BOX_LINES) do Place(line.key, i == 1 and 16 or 0) end
-        local back = -16
-        for _, key in ipairs({ "gpsTargetMark", "gpsMinimap", "gpsClickPulse", "gpsZoneSteps", "gpsDangerWarn",
-                               "gpsDangerRed", "gpsRowButton", "hideDone", "autoClose", "arriveAnyFloor", "autoFly" }) do
-            if rows[key] then
-                Place(key, back)
-                back = 0
-            end
-        end
-        -- Ways of travel a route leaves out unless nothing else gets there.
-        local head = page:CreateFontString(nil, "ARTWORK", kit.Font and kit.Font("GameFontNormal") or "GameFontNormal")
-        head:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -14)
-        head:SetText(L["GPS_AVOID"])
-        prev = head
-        for _, kind in ipairs(OptionsPage.AvoidKinds()) do Place("avoid_" .. kind, 0, prev == head and -4 or 0) end
+
+        Section(L["GPS_SEC_ARROW"])
+        for _, key in ipairs({ "gpsTargetMark", "beacon", "units" }) do Place(key) end
+        local lines = {}
+        for i, line in ipairs(GPS.BOX_LINES) do lines[i] = line.key end
+        Ticks(L["GPS_BOX_LINES"], lines)
+        for _, key in ipairs({ "gpsArrow", "gpsArrowBox", "plateBorder" }) do Place(key) end
+
+        Section(L["GPS_SEC_WINDOW"])
+        for _, key in ipairs({ "textSize", "gpsCog" }) do Place(key) end
+        for _, key in ipairs({ "autoClose", "hideDone", "gpsRowButton" }) do Place(key) end
     end
 end
 
