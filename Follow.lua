@@ -16,6 +16,7 @@ local msqrt, mmax, mmin, mhuge = math.sqrt, math.max, math.min, math.huge
 local OFF_WAY = 20             -- yards off the walk before it is found again
 Follow.OFF_WAY = OFF_WAY
 local REFIND = 4               -- seconds at least between two findings
+local REFIND_MOST = 64         -- and at most, for a walk never answered
 -- Off the walk, the way back onto it is asked anew from where the player
 -- stands once this far from where it was asked, this often, while off it
 -- by this much: it slides along beside a player who keeps off the walk,
@@ -112,9 +113,14 @@ local function Drawn(ci, w, tx, ty, near)
     local path = find(ci, w.fx, w.fy, tx, ty, true, near)
     if path == nil then
         local now = GetTime()
-        if not (w.asked and now - w.asked < REFIND) then
+        if not (w.asked and now - w.asked < (w.wait or REFIND)) then
             local draw = ns.GPS.DrawWalk
-            w.asked = draw and draw(ci, w.fx, w.fy, tx, ty, near) and now or nil
+            if draw and draw(ci, w.fx, w.fy, tx, ty, near) then
+                -- Never answered (its search threw): half as often each time.
+                w.asked, w.wait = now, w.wait and mmin(w.wait * 2, REFIND_MOST) or REFIND
+            else
+                w.asked = nil
+            end
         end
         return nil
     end
@@ -131,6 +137,7 @@ end
 local function Find(ci, sx, sy, now)
     walk.found, walk.fx, walk.fy, walk.seg, walk.wide, walk.path, walk.asked = now, sx, sy, 1, true, nil, nil
     walk.plan, walk.ref, walk.cand, walk.join, walk.detour, walk.fromStart = nil, nil, nil, nil, nil, nil
+    walk.wait = nil
     walk.plan = Drawn(ci, walk, walk.tx, walk.ty, walk.near) or nil
 end
 

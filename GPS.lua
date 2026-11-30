@@ -630,8 +630,8 @@ end
 -- Plans run a slice a frame, so a long one never stalls the game: a bigger
 -- slice for the plan someone waits on (a route to show), a smaller one for
 -- the work after it. One at a time: a newer plan replaces one still
--- running. A plan that fails runs once more at once, guarded, so its
--- fallback still comes.
+-- running. A plan that throws runs once more, in slices too, and ends
+-- with nothing when it throws again.
 local PLAN_BUDGET_MS, PLAN_BUDGET_BACK_MS = 12, 6
 local Planner = { frame = CreateFrame("Frame"), IDLE_RELEASE = 60, dots = 1,
                   labels = setmetatable({}, { __mode = "k" }) }
@@ -695,15 +695,21 @@ local function PlanStep()
     local grew = collectgarbage("count") - before
     if grew > 0 then ns.Utils.GCStep(1) end
     if coroutine.status(co) ~= "dead" or Planner.co ~= co then return end
-    Planner.co = nil
+    if not ok then
+        Utils.ErrorHandler(tostring(a) .. "\n" .. (debugstack and debugstack(co) or ""))
+        -- In slices again: run whole at once it was one long frame.
+        if not Planner.again then
+            Planner.again = true
+            Planner.co = coroutine.create(Planner.build)
+            return
+        end
+        a, b, c = nil, nil, nil
+    end
+    Planner.co, Planner.again = nil, nil
     Planner.frame:SetScript("OnUpdate", nil)
-    local done, build, quiet = Planner.done, Planner.build, Planner.quiet
+    local done, quiet = Planner.done, Planner.quiet
     Planner.done, Planner.build, Planner.quiet = nil, nil, nil
     GPS.planning = nil
-    if not ok then
-        Utils.ErrorHandler(a)
-        a, b, c = build()
-    end
     done(a, b, c)
     if not quiet then Refresh() end
     Planner.ReleaseLater()
@@ -713,7 +719,7 @@ end
 -- surfaces say a way is being found to. quiet: nothing on the surfaces
 -- changes (a walk drawn for the follower): they are not drawn again.
 function GPS:Plan(name, build, done, quiet)
-    Planner.co = coroutine.create(build)
+    Planner.co, Planner.again = coroutine.create(build), nil
     Planner.done, Planner.build, Planner.quiet = done, build, quiet
     GPS.planning = name and { name = name } or nil
     Planner.dots = 1

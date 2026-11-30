@@ -83,7 +83,11 @@ local function Unpack(s)
     local ok, out = pcall(E.DecompressString, E.DecodeBase64(s), method)
     if ok and out then return out end
     local Inflate = ns.GPSInflate
-    return Inflate.Raw(Inflate.DecodeBase64(s))
+    local mine, unpacked = false, nil
+    if Inflate then mine, unpacked = pcall(Inflate.Raw, Inflate.DecodeBase64(s)) end
+    if mine then return unpacked end
+    -- Neither could: the client's words and which string, for the report.
+    error(("%s (%d bytes, %s)"):format(tostring(out), #s, s:sub(1, 40)), 0)
 end
 
 -- What every walk reads first ships read in place (dev/tools/navmesh/

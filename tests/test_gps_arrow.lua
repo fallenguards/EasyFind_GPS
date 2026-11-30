@@ -129,6 +129,18 @@ function tests.aWalkFoundAgainIsDrawnByThePlanner()
     H.assertTrue(math.abs(left - (WAY_BACK + 710)) < 0.01, "the way back, then the walk's rest: " .. left)
 end
 
+-- A way the planner never draws (its search threw): asked again half as
+-- often each time, where it was asked every four seconds for good.
+function tests.aWayNeverDrawn_isAskedLessAndLessOften()
+    local Aim, player, _, now, _, planner = fresh(true, { planner = true, tx = 1000, ty = 0, pts = straightOff })
+    player.x, player.y = 50, 40
+    for _ = 1, 64 do
+        now.t = now.t + 1
+        Aim()
+    end
+    H.assertTrue(#planner.asked >= 3 and #planner.asked <= 5, "asked 4, 8, 16 and 32 s apart: " .. #planner.asked .. " times")
+end
+
 -- Straying 40 yd off the walk at 50 yd along: the way back joins it far
 -- ahead, at (290, 0), and the arrow leads along that way at once.
 function tests.offTheWayItLeadsBackOntoTheWalkAhead()
