@@ -438,9 +438,13 @@ local function SplitWalks(steps, dest, origin)
     local start = { ci = ci, wx = wx, wy = wy }
     local hereInfo = here and IsCity(here) and C_Map.GetMapInfo(here)
     local db = DB()
+    -- The player's own zone, while the walk sets out from where they stand.
+    local pci, px, py = PlayerWorldPos()
+    local atStart = pci == ci and px ~= nil and (px - wx) ^ 2 + (py - wy) ^ 2 <= 900
     local ok, out = pcall(Route.SplitWalks, steps, start, ns.GPSData, {
         zoneAt = ZoneAt, mapPos = MapPos, isCity = IsCity,
         startCity = hereInfo and { map = here, name = hereInfo.name, roofed = GPS.ROOFED[here] } or nil,
+        startZone = atStart and not hereInfo and C_Map.GetBestMapForUnit("player") or nil,
         goalCity = dest.mapID and IsCity(dest.mapID) and { map = dest.mapID, name = (C_Map.GetMapInfo(dest.mapID) or {}).name,
                                                         roofed = GPS.ROOFED[dest.mapID] } or nil,
         goalZone = dest.zone and dest.mapID or nil,

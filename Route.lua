@@ -2187,6 +2187,14 @@ local function WalkPieces(step, from, data, env, first)
             end
         end
     end
+    -- The continent reads a zone's edge as its neighbour's (the Great
+    -- Lift's foot as The Barrens): a first stretch leading straight into
+    -- the zone the player stands in never left it.
+    local own = first and env.startZone
+    if own and runs[2] and runs[1].map ~= own and runs[2].map == own then
+        table.remove(runs, 1)
+        runs[1].at, runs[1].x, runs[1].y = 0, fx, fy
+    end
     -- A roofed city's own stretch: the one set out on, or the one walked to.
     local function OwnRoof(r)
         local run = runs[r]

@@ -990,6 +990,23 @@ function tests.walk_splitsIntoAStepPerZone()
     H.assertTrue(out[2].wind > 1.3, "Bravo turns at the junction: " .. tostring(out[2].wind))
 end
 
+-- The continent reads a zone's edge as its neighbour's (the Great Lift's
+-- foot as The Barrens, 2026-11-30): a route began "Walk through The Barrens
+-- to Thousand Needles" for a player standing in Thousand Needles, 381 yd
+-- from that step's end, and was planned again every ten seconds.
+function tests.walk_setsOutInThePlayersOwnZone_whateverTheContinentReads()
+    local _, ns, Route = fresh()
+    withNav(ns, junction)
+    local steps, start = walk(Route)
+    local out = Route.SplitWalks(steps, start, data(), { zoneAt = zoneAt, startZone = 11 })
+    H.assertEq(#out, 2, "Bravo from the start, then Charlie")
+    H.assertEq(out[1].walkZone, 11, "the stretch read as Alpha is Bravo's: the player stands in Bravo")
+    H.assertEq(out[1].enter, 12)
+    steps, start = walk(Route)
+    H.assertEq(#Route.SplitWalks(steps, start, data(), { zoneAt = zoneAt, startZone = 10 }), 3,
+        "standing in the zone the continent reads: cut as ever")
+end
+
 -- A walk that jumps at the junction, split by zone, then split again as
 -- a route at login is: each piece keeps the ledge it jumps, the stretch
 -- it follows holds it, and so do the walks the route keeps.
