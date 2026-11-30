@@ -8,6 +8,7 @@ local H = require("Harness")
 local function Load(opts)
     opts = opts or {}
     local menus, provider, navigated, actions = {}, nil, {}, {}
+    local watching = {}
     local log = opts.log or {
         { questID = 101, title = "Wanted: Hogger", level = 10 },
         { questID = 102, title = "Far Away", level = 12 },
@@ -29,8 +30,14 @@ local function Load(opts)
         GetMouseFoci = function() return opts.foci or {} end,
         C_AddOns = { IsAddOnLoadable = function(name) return name == "EasyFind_Questie" and opts.questie or false end },
         Menu = { ModifyMenu = function(tag, fn) menus[tag] = fn end },
-        CreateFrame = function() return { SetScript = function() end, RegisterEvent = function() end } end,
-        IsAltKeyDown = function() return false end,
+        CreateFrame = function()
+            return { SetScript = function(self, name, fn) self[name] = fn end, RegisterEvent = function() end }
+        end,
+        IsAltKeyDown = function() return opts.alt or false end,
+        WorldMapFrame = opts.map,
+        QuestMapFrame = opts.questLog,
+        HideUIPanel = function(frame) frame.shown = false end,
+        InCombatLockdown = function() return false end,
         QUESTS_LABEL = "Quests", QUEST_LOG = "Quest Log",
         EasyFind = { API = {
             RegisterAction = function(_, name, fn) actions[name] = fn end,
@@ -42,7 +49,15 @@ local function Load(opts)
     local ns = {
         L = setmetatable({}, { __index = function(_, k) return k end }),
         GPS = { CanNavigate = function(_, dest) return dest.mapID ~= nil end },
-        Utils = { RegisterEventIfValid = function() end },
+        Utils = { RegisterEventIfValid = function(frame, event) watching[event] = frame end,
+                  SafeAfter = function(_, fn) fn() end },
+        -- A click of the left button, between() run before its release.
+        press = function(between)
+            local frame = watching.GLOBAL_MOUSE_DOWN
+            frame.OnEvent(frame, "GLOBAL_MOUSE_DOWN", "LeftButton")
+            if between then between() end
+            frame.OnEvent(frame, "GLOBAL_MOUSE_UP", "LeftButton")
+        end,
     }
     local f = assert(io.open(H.Path("QuestDirections.lua"), "rb"))
     local src = f:read("*a")
@@ -189,6 +204,64 @@ function tests.destination_asksTheRowsProvider()
     H.assertEq(GPS.LeadsTo({ name = "Q2", category = "Quests", icon = 365195 }).icon, 132049)
     provider.place = function() return { name = "Giver", mapID = 1429, x = 0.1, y = 0.2 } end
     H.assertEq(GPS.LeadsTo({ name = "Q3", category = "Quests", icon = 365195 }).icon, 365195)
+end
+
+-- An Alt-click on a quest in the tracker or the quest log gives its
+-- directions, as one on the map does (2026-11-30: "need alt+click on
+-- quests to navigate to them too").
+local function Frame(fields, parent)
+    fields = fields or {}
+    function fields:IsForbidden() return false end
+    function fields:GetParent() return parent end
+    return fields
+end
+
+local function Map(shown)
+    local map = { shown = shown }
+    function map:IsShown() return self.shown end
+    return map
+end
+
+function tests.altClick_onATrackersQuest_givesItsDirections()
+    local block = Frame({ id = 101, parentModule = {} })
+    local ns, _, _, navigated = Load({ alt = true, foci = { Frame({}, block) }, map = Map(false) })
+    ns.press()
+    H.assertEq(#navigated, 1)
+    H.assertEq(navigated[1].questID, 101)
+    H.assertEq(navigated[1].mapID, 1429)
+end
+
+function tests.altClick_onAQuestLogTitle_givesItsDirections()
+    local log = Frame()
+    local ns, _, _, navigated = Load({ alt = true, questLog = log, foci = { Frame({ questID = 102 }, Frame({}, log)) },
+                                       map = Map(true) })
+    ns.press()
+    H.assertEq(navigated[1].questID, 102)
+end
+
+function tests.aPlainClick_staysTheGames()
+    local block = Frame({ id = 101, parentModule = {} })
+    local ns, _, _, navigated = Load({ foci = { Frame({}, block) }, map = Map(false) })
+    ns.press()
+    H.assertEq(#navigated, 0)
+end
+
+function tests.altClick_onAMapPin_isTheMapsOwn()
+    local ns, _, _, navigated = Load({ alt = true, foci = { Frame({ questID = 101, owningMap = {} }, Frame()) },
+                                       map = Map(true) })
+    ns.press()
+    H.assertEq(#navigated, 0, "MapClick.lua routes to the pin: never twice")
+end
+
+function tests.theMapTheClickOpened_closesAgain_oneAlreadyUpStays()
+    local block = Frame({ id = 101, parentModule = {} })
+    local map = Map(false)
+    local ns = Load({ alt = true, foci = { Frame({}, block) }, map = map })
+    ns.press(function() map.shown = true end)
+    H.assertEq(map.shown, false, "the tracker's click opened it for the quest: closed for the directions")
+    map.shown = true
+    ns.press()
+    H.assertEq(map.shown, true, "open before the click: left alone")
 end
 
 local pass, fail, failures = H.runSuite("QuestDirections", tests)

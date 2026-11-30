@@ -340,6 +340,51 @@ if Menu and Menu.ModifyMenu then
     end
 end
 
+-- ==== an Alt-click on a quest =================================================
+
+-- In the tracker or the quest log: its directions, read from the mouse
+-- events as the map's own Alt-click is (MapClick.lua keeps the map's
+-- pins). The client's click runs as ever: a world map it opened for the
+-- quest closes again.
+do
+    local function Held(f)
+        for _ = 1, 12 do
+            if not f or f:IsForbidden() then return false end
+            if f.parentModule or f == ObjectiveTrackerFrame or f == QuestMapFrame or f == QuestLogFrame then return true end
+            f = f.GetParent and f:GetParent()
+        end
+        return false
+    end
+    local function QuestClicked()
+        local foci = GetMouseFoci and GetMouseFoci() or { GetMouseFocus and GetMouseFocus() }
+        for i = 1, #foci do
+            if Held(foci[i]) then return QuestUnderCursor() end
+        end
+        return nil
+    end
+    local pressed, mapWasUp
+    local clicks = CreateFrame("Frame")
+    clicks:SetScript("OnEvent", function(_, event, button)
+        if event == "GLOBAL_MOUSE_DOWN" then
+            pressed = button == "LeftButton" and IsAltKeyDown() and QuestClicked() or nil
+            mapWasUp = WorldMapFrame ~= nil and WorldMapFrame:IsShown()
+        elseif pressed then
+            local questID, wasUp = pressed, mapWasUp
+            pressed = nil
+            if button ~= "LeftButton" or QuestClicked() ~= questID then return end
+            Utils.SafeAfter(0, function()
+                local dest = Destination(questID)
+                if not dest then return end
+                local map = WorldMapFrame
+                if not wasUp and map and map:IsShown() and not InCombatLockdown() then HideUIPanel(map) end
+                Navigate(dest)
+            end)
+        end
+    end)
+    Utils.RegisterEventIfValid(clicks, "GLOBAL_MOUSE_DOWN")
+    Utils.RegisterEventIfValid(clicks, "GLOBAL_MOUSE_UP")
+end
+
 -- ==== the log's quests as search rows ========================================
 
 -- Only where the client places quests, and not beside the Questie

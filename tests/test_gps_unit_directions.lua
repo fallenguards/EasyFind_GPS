@@ -92,6 +92,7 @@ local function Load()
     env.CreateFrame = function(_, _, parent)
         local f = Mark(parent)
         function f:GetEffectiveScale() return 1 end
+        function f:RegisterEvent() end
         return f
     end
     ns.MapSearchFrames = {
