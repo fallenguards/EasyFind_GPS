@@ -4,6 +4,13 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.11.1] - 2026-12-01
+
+### Fixed
+- **"DecompressString(): internal decompression error"**: routes in some places, north Azshara on WoW Forever among them, threw this error again and again. Where the game cannot unpack a piece of the walking map, the GPS now unpacks it itself
+
+---
+
 ## [1.11.0] - 2026-11-26
 
 ### Added
