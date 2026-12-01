@@ -246,8 +246,9 @@ local function DecodeTile(w, key)
     cfParts[#cfParts + 1] = schar(mfloor((f + 1) / 256), (f + 1) % 256)
     local cf, fc = tconcat(cfParts), tconcat(fcParts)
     -- Drops after the road bits, one way off a ledge: drop[g] the floors g
-    -- drops to, each with its height in yards after it; dropIn[o] the
-    -- floors that drop onto o the same way. nil in a tile without one.
+    -- drops to, each with its height in yards and the cells out it lands
+    -- after it; dropIn[o] the floors that drop onto o the same way. nil in
+    -- a tile without one.
     local drop, dropIn
     local at = NN + f + mfloor((NN + 7) / 8) + 1
     if at <= #raw then
@@ -258,13 +259,14 @@ local function DecodeTile(w, key)
             local step = { [0] = -1, [1] = N, [2] = 1, [3] = -N }   -- east, north, west, south
             for _ = 1, n do
                 local from, d, k, h = u(), u(), u(), u() / 2
-                local o = U16(cf, U16(fc, from) + step[d] + 1) + k - 1
+                local reach = mfloor(d / 4) + 1           -- + 4 a cell past the next
+                local o = U16(cf, U16(fc, from) + step[d % 4] * reach + 1) + k - 1
                 local list = drop[from] or {}
                 drop[from] = list
-                list[#list + 1], list[#list + 2] = o, h
+                list[#list + 1], list[#list + 2], list[#list + 3] = o, h, reach
                 local into = dropIn[o] or {}
                 dropIn[o] = into
-                into[#into + 1], into[#into + 2] = from, h
+                into[#into + 1], into[#into + 2], into[#into + 3] = from, h, reach
             end
         end
     end
@@ -714,8 +716,8 @@ local function TileNeighbours(t, g, bg, rev, limit)
     end
     local drops = t.drop and (rev and t.dropIn or t.drop)[g]
     if drops then
-        for d = 1, #drops, 2 do
-            if drops[d + 1] <= limit then n = n + 1; nbScratch[n], nbLen[n] = drops[d], 1 end
+        for d = 1, #drops, 3 do
+            if drops[d + 1] <= limit then n = n + 1; nbScratch[n], nbLen[n] = drops[d], drops[d + 2] end
         end
     end
     return n
@@ -1830,7 +1832,7 @@ local function TilePath(w, t, a, b, out, jumps, ft, fg)
             ft[#out / 2], fg[#out / 2] = t, f
         end
         local list = k and t.drop and t.drop[cells[k - 1]]
-        for d = 1, list and #list or 0, 2 do
+        for d = 1, list and #list or 0, 3 do
             if list[d] == f and list[d + 1] > safe then jumps[#jumps + 1] = { v = #out / 2, h = list[d + 1] } end
         end
     end
