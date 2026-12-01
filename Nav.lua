@@ -75,10 +75,15 @@ Nav.Pause = Pause
 
 -- Unpacking -----------------------------------------------------------------
 
+-- The client refuses a few sound strings ("internal decompression error",
+-- a north Azshara tile, 2026-11-30): ours unpacks those (Inflate.lua).
 local function Unpack(s)
     local E = C_EncodingUtil
     local method = Enum and Enum.CompressionMethod and Enum.CompressionMethod.Deflate or 0
-    return E.DecompressString(E.DecodeBase64(s), method)
+    local ok, out = pcall(E.DecompressString, E.DecodeBase64(s), method)
+    if ok and out then return out end
+    local Inflate = ns.GPSInflate
+    return Inflate.Raw(Inflate.DecodeBase64(s))
 end
 
 -- What every walk reads first ships read in place (dev/tools/navmesh/
