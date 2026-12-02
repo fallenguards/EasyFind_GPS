@@ -38,6 +38,7 @@ local function World(db)
         Enum = { FlightPathState = STATE },
         TakeTaxiNode = function(slot) w.taken[#w.taken + 1] = slot end,
     }, { __index = _G })
+    assert(load(Slice(Source(), "function GPS.NextRide(route)"), "=GPS.lua NextRide", "t", env))()
     assert(load(Slice(Source(), "function GPS.TakeRouteFlight(route, list)"), "=GPS.lua TakeRouteFlight", "t", env))()
     w.Take = env.GPS.TakeRouteFlight
     return w
@@ -119,6 +120,7 @@ local function Ride(opts)
             SelectOption = function(id) w.picked[#w.picked + 1] = id end,
         },
     }, { __index = _G })
+    assert(load(Slice(Source(), "function GPS.NextRide(route)"), "=GPS.lua NextRide", "t", env))()
     assert(load(Slice(Source(), "function GPS.TakeRouteRide()"), "=GPS.lua TakeRouteRide", "t", env))()
     w.result = env.GPS.TakeRouteRide()
     return w
@@ -146,6 +148,30 @@ function tests.theRide_onlyWhenItIsTheRoutesFlight()
     H.assertEq(#Ride(RideOpts({ options = { RIDE[1] } })).picked, 0, "no ride offered")
     local done = { active = 3, steps = { { kind = "walk" }, { kind = "taxi", nodeID = 10, toID = 11 }, { kind = "walk" } } }
     H.assertEq(#Ride(RideOpts({ route = done })).picked, 0, "the flight is behind")
+end
+
+-- A guide's stop comes first (Thousand Needles, 2026-12-02: step 1 "Loot the
+-- Incendia Agave Plants", the flight from Freewind Post to Thunder Bluff
+-- step 5): a talk with Freewind's master flew the player off before the
+-- loot. A flight is taken only when no trip or guide stop lies before it.
+function tests.aStopBeforeTheFlight_takesNoFlight()
+    local loot = { name = "Incendia Agave", hold = true }
+    local route = { active = 1, steps = {
+        { kind = "travel", tripStop = loot }, { kind = "travel" }, { kind = "lift" }, { kind = "travel" },
+        { kind = "taxi", nodeID = 10, toID = 11 }, { kind = "travel", tripStop = { name = "Innkeeper Pala" } },
+    } }
+    H.assertEq(#Ride(RideOpts({ route = route })).picked, 0, "no ride asked for")
+    local w = World({ gpsAutoFly = true })
+    local flight = { active = 1, steps = {
+        { kind = "travel", tripStop = loot }, { kind = "travel" }, { kind = "taxi", nodeID = 23, toID = 22 },
+    } }
+    H.assertFalse(w.Take(flight, Map()), "the flight map open: no flight taken")
+    H.assertEq(#w.taken, 0)
+    flight.active = 2
+    H.assertTrue(w.Take(flight, Map()), "the stop done: the flight is next")
+    H.assertEq(w.taken[1], 3)
+    route.active = 2
+    H.assertEq(table.concat(Ride(RideOpts({ route = route })).picked, ","), "55", "and the ride")
 end
 
 function tests.theRide_isHeardWhenAMasterTalks()

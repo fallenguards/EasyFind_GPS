@@ -7089,12 +7089,27 @@ local function IsHearthSpell(spellID)
 end
 local hearthCastAt
 
+-- The route's next flight, when it is the next thing to do: no stop of a
+-- trip or a guide (a quest's spot, a place to loot) comes before it.
+function GPS.NextRide(route)
+    local steps = route and not route.arrived and route.steps
+    if not steps then return nil end
+    for i = route.active or 1, #steps do
+        local s = steps[i]
+        if s.kind == "taxi" then return s end
+        if s.tripStop then return nil end
+    end
+    return nil
+end
+
 -- The route's flight taken by itself (the setting, off unless picked):
 -- the open flight map is its next flight's master and offers where it
 -- lands. list: the map's nodes. Never while a plan is being made again.
 function GPS.TakeRouteFlight(route, list)
     local d = DB()
     if not (d and d.gpsAutoFly and TakeTaxiNode) then return false end
+    local ride = GPS.NextRide(route)
+    if not ride then return false end
     local state = Enum.FlightPathState
     local here, slots = nil, {}
     for i = 1, #list do
@@ -7102,15 +7117,9 @@ function GPS.TakeRouteFlight(route, list)
         if n.state == state.Current then here = n.nodeID end
         if n.nodeID and n.state == state.Reachable then slots[n.nodeID] = n.slotIndex end
     end
-    for i = route.active or 1, #route.steps do
-        local s = route.steps[i]
-        if s.kind == "taxi" then
-            local slot = s.nodeID == here and s.toID and slots[s.toID]
-            if slot then TakeTaxiNode(slot) end
-            return slot ~= nil and slot ~= false
-        end
-    end
-    return false
+    local slot = ride.nodeID == here and ride.toID and slots[ride.toID]
+    if slot then TakeTaxiNode(slot) end
+    return slot ~= nil and slot ~= false
 end
 
 -- A flight master who talks first ("I need a ride"): its ride picked when
@@ -7122,13 +7131,8 @@ function GPS.TakeRouteRide()
     local d = DB()
     local G = C_GossipInfo
     if not (d and d.gpsAutoFly and G and G.GetOptions and G.SelectOption) or IsShiftKeyDown() then return false end
-    local route = Route()
-    if not (route and route.steps and not route.arrived) then return false end
-    local from
-    for i = route.active or 1, #route.steps do
-        if route.steps[i].kind == "taxi" then from = route.steps[i].nodeID break end
-    end
-    local n = from and ns.GPSData and ns.GPSData.nodes and ns.GPSData.nodes[from]
+    local ride = GPS.NextRide(Route())
+    local n = ride and ns.GPSData and ns.GPSData.nodes and ns.GPSData.nodes[ride.nodeID]
     local ci, x, y = PlayerWorldPos()
     if not (n and ci and ci == n.ci and ((x - n.wx) ^ 2 + (y - n.wy) ^ 2) ^ 0.5 <= GPS.RIDE_NEAR) then return false end
     for _, o in ipairs(G.GetOptions() or {}) do
