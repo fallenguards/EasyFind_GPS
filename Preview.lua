@@ -359,6 +359,13 @@ end
 Preview.PASSED_COLOR, Preview.PASSED_ALPHA = PASSED_COLOR, PASSED_ALPHA
 Preview.Span = Span
 
+-- The line being traced, in map fractions: the parts on the map handed to
+-- the drawer in canvas pixels, a piece at a time. pen.past: the view shows
+-- past the map (another addon's world drawn around it), so nothing is cut
+-- at the map's edge.
+local legPts = {}
+local pen = { n = 0, past = false }
+
 -- A step's point on the shown map, in canvas pixels, or nothing when it
 -- is not on that map.
 local function OnCanvas(p, mapID)
@@ -370,7 +377,7 @@ local function OnCanvas(p, mapID)
     elseif p.m == mapID then
         x, y = p.x, p.y
     end
-    if not (x and y) or x < 0 or x > 1 or y < 0 or y > 1 then return nil end
+    if not (x and y) or not pen.past and (x < 0 or x > 1 or y < 0 or y > 1) then return nil end
     local canvas = Canvas()
     return { x * canvas:GetWidth(), -y * canvas:GetHeight() }
 end
@@ -493,11 +500,6 @@ local function OnMap(x0, y0, x1, y1)
 end
 Preview._OnMap = OnMap   -- tests
 
--- The line being traced, in map fractions: the parts on the map handed to
--- the drawer in canvas pixels, a piece at a time.
-local legPts = {}
-local pen = { n = 0 }
-
 -- ended: the piece ends where the leg does, so its trim applies.
 local function PenUp(ended)
     if pen.n >= 4 then lines:Line(legPts, pen.n, pen.span, pen.round, pen.color, pen.alpha, ended and pen.trim or 0) end
@@ -513,7 +515,8 @@ local function PenTo(x, y)
     local x0, y0 = pen.x, pen.y
     pen.x, pen.y = x, y
     if not x0 then return end
-    local t0, t1 = OnMap(x0, y0, x, y)
+    local t0, t1 = 0, 1
+    if not pen.past then t0, t1 = OnMap(x0, y0, x, y) end
     if not t0 then return PenUp() end
     local cw, ch, n = pen.cw, pen.ch, pen.n
     if t0 > 0 or n == 0 then
@@ -725,6 +728,7 @@ local function Draw()
     end
     if changed and not gamePin then PinEnd(route, mapID) end
     shownMap, shownIndex = mapID, Shown()
+    pen.past = ns.MapViewPast ~= nil and ns.MapViewPast()
     local span, round = px(Span()), px(ROUND)
     local cw, ch = canvas:GetWidth(), canvas:GetHeight()
     local active = route.arrived and #route.steps + 1 or (route.active or 1)
@@ -740,12 +744,12 @@ local function Draw()
         qx, qy = qx * cw, qy * ch
     end
     if not dirty and drawn.route == route and drawn.map == mapID and drawn.span == span and drawn.cw == cw
-        and drawn.ch == ch and drawn.shown == shownIndex and drawn.active == active
+        and drawn.ch == ch and drawn.shown == shownIndex and drawn.active == active and drawn.past == pen.past
         and drawn.seg == (f and f.seg) and SameSpot(qx, qy, drawn.qx, drawn.qy, px(0.5)) then
         return
     end
     dirty = false
-    drawn.route, drawn.map, drawn.span, drawn.cw, drawn.ch = route, mapID, span, cw, ch
+    drawn.route, drawn.map, drawn.span, drawn.cw, drawn.ch, drawn.past = route, mapID, span, cw, ch, pen.past
     drawn.shown, drawn.active, drawn.seg, drawn.qx, drawn.qy = shownIndex, active, f and f.seg, qx, qy
     local accent = Preview.LineColor("travel")
     local nSym = 0
