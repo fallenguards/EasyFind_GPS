@@ -123,7 +123,7 @@ local function LoadBuild()
         WorldPos = function(_, x, y) return 2, x, y end, PlayerWorldPos = function() return 2, 500, 500 end,
         L = { GPS_STEP_NO_WAY_FMT = "no way to %s", GPS_STEP_TRAVEL_FMT = "to %s" }, sformat = string.format },
         { __index = _G })
-    local code = Slice(src, "function GPS:BuildRoute(dest, via, avoid, quick, draw, startFrom, dropLimit)",
+    local code = Slice(src, "function GPS:BuildRoute(dest, via, avoid, quick, draw, startFrom, dropLimit, learned)",
                        "function GPS:BuildRoute(dest")
     assert(load(code, "=GPS.lua BuildRoute", "t", env))()
     return GPS

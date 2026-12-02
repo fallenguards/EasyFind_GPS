@@ -81,7 +81,7 @@ function tests.aDirectPlace_isLedStraight_noWayPlanned()
         WorldPos = function() return 1, 300, 400 end,
         L = setmetatable({}, { __index = function(_, k) return k end }), sformat = string.format,
     }, { __index = _G })
-    assert(load(Slice(src, "function GPS:BuildRoute(dest, via, avoid, quick, draw, startFrom, dropLimit)"),
+    assert(load(Slice(src, "function GPS:BuildRoute(dest, via, avoid, quick, draw, startFrom, dropLimit, learned)"),
         "=GPS.lua BuildRoute", "t", env))()
     local dest = { name = "The ledge below", mapID = 2521, x = 0.46, y = 0.56, step = "Jump off and glide", direct = true }
     local steps, sec = GPS:BuildRoute(dest)

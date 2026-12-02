@@ -11,11 +11,16 @@ local function Load(opts)
     ns.GPS = {
         CurrentRoute = function() return route end,
         WorldPos = function(mapID, x, y) return 0, mapID * 100 + x, y end,
-        BuildRoute = function(_, dest, via, _, _, _, from)
-            legs[#legs + 1] = { dest = dest.name, from = from and from.name, via = via }
+        BuildRoute = function(_, dest, via, _, _, _, from, _, learned)
+            local knew = {}
+            for id in pairs(learned or {}) do knew[#knew + 1] = id end
+            table.sort(knew)
+            legs[#legs + 1] = { dest = dest.name, from = from and from.name, via = via, knew = table.concat(knew, " ") }
             local sec = dest.sec
             if sec == "none" then sec = nil elseif sec == nil then sec = 10 end
-            return { { kind = "travel", name = dest.name } }, sec, { tips = dest.name }
+            local steps = { { kind = "travel", name = dest.name } }
+            if dest.learns then steps[2] = { kind = "learn", nodeID = dest.learns } end
+            return steps, sec, { tips = dest.name }
         end,
         Plan = function(_, _, build, done) done(build()) end,
         Navigated = function(dest, steps, total, advice, stops)
@@ -62,6 +67,27 @@ function tests.build_plansEachLegFromTheStopBefore()
     H.assertEq(legs[2].from, "A")
     H.assertNil(legs[2].via, "the stop to learn is on the first leg only")
     H.assertEq(legs[3].from, "B")
+end
+
+-- A flight master a leg learns is known on the legs after it, never
+-- learned again there (2026-12-02).
+function tests.build_aLegKnowsWhatTheLegsBeforeLearned()
+    local Trip, _, legs, ns = Load()
+    local renv = H.newEnv()
+    local rns = H.newNs(renv)
+    renv.EasyFind._ns = rns
+    renv.C_Map = { GetMapInfo = function() return nil end }
+    renv.GetTime = function() return 0 end
+    H.loadModule("Route.lua", renv, rns)
+    ns.GPSRoute = { LearnedOn = rns.GPSRoute.LearnedOn }
+    H.assertNotNil(ns.GPSRoute.LearnedOn, "Route.lua gives LearnedOn")
+    local a = { name = "A", mapID = 1, learns = 20 }
+    local b = { name = "B", mapID = 2, learns = 70 }
+    local c = { name = "C", mapID = 3 }
+    Trip.Build({ a, b, c }, nil, nil, true, "first")
+    H.assertEq(legs[1].knew, "", "the first leg: nothing learned yet")
+    H.assertEq(legs[2].knew, "20")
+    H.assertEq(legs[3].knew, "20 70")
 end
 
 function tests.build_startsTheFirstLegWhereItIsTold()

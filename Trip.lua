@@ -47,9 +47,12 @@ function Trip.Build(stops, via, avoid, quick, draw, startFrom)
     local g = ns.GPS
     local steps, total, priced, advice = {}, 0, true, nil
     local from = startFrom
+    -- What a leg learns is known on the legs after it.
+    local learned, Engine = {}, ns.GPSRoute
     for k = 1, #stops do
-        local legSteps, legTotal, legAdvice = g:BuildRoute(stops[k], k == 1 and via or nil, avoid, quick, draw, from)
+        local legSteps, legTotal, legAdvice = g:BuildRoute(stops[k], k == 1 and via or nil, avoid, quick, draw, from, nil, learned)
         if not legSteps then return nil end
+        if Engine and Engine.LearnedOn then Engine.LearnedOn(legSteps, learned) end
         for i = 1, #legSteps do steps[#steps + 1] = legSteps[i] end
         -- The leg's last step knows the trip's stop it reaches: the map marks
         -- it with the stop's own icon (step.stop is a crossing's stop number).

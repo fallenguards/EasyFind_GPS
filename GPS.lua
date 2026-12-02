@@ -515,7 +515,7 @@ function GPS.SkipFor(dest)
     return nil
 end
 
-function GPS:BuildRoute(dest, via, avoid, quick, draw, startFrom, dropLimit)
+function GPS:BuildRoute(dest, via, avoid, quick, draw, startFrom, dropLimit, learned)
     local Route = ns.GPSRoute
     local planned = startFrom or (startFrom == nil and StartPoint()) or nil
     local origin = planned or GPS.PlayerStart()
@@ -525,7 +525,7 @@ function GPS:BuildRoute(dest, via, avoid, quick, draw, startFrom, dropLimit)
         -- Set out from where the player stands: indoors there or not (a
         -- building's hall, Buildings.lua).
         local opts = { hearth = h and { point = h } or nil, via = via, avoid = avoid or GPS.Avoids() or nil,
-                       start = origin, draw = draw, dropLimit = dropLimit,
+                       start = origin, draw = draw, dropLimit = dropLimit, learned = learned,
                        startIndoors = not planned and IsIndoors and IsIndoors() or nil,
                        autoLearn = not (db and db.gpsAutoLearn == false), skipLearn = GPS.SkipFor(dest) }
         -- The advice feeds the lines and the stops learned on the way: with
@@ -2041,16 +2041,19 @@ local function OtherWays(route)
     local base = route.wayAvoid or GPS.Avoids() or {}
     local best = WayOf(route.steps)
     local found, ways = { [best] = true }, {}
+    -- Like for like: each way and the route itself with the stops the player
+    -- chose, none learned on the way.
+    local _, shown = GPS:BuildStops(route, route.via, base, true)
     local function Try(extra, label)
         local avoid = {}
         for k, v in pairs(base) do avoid[k] = v end
         for i = 1, #extra do avoid[extra[i]] = true end
-        local steps, total = GPS:BuildStops(route, nil, avoid, true)
+        local steps, total = GPS:BuildStops(route, route.via, avoid, true)
         if not (steps and total and total > 0) then return end
         local way = label or WayOf(steps)
         if found[way] then return end
         found[way] = true
-        ways[#ways + 1] = { way = way, total = total, avoid = avoid }
+        ways[#ways + 1] = { way = way, total = total, avoid = avoid, base = shown }
     end
     -- A route that jumps down a ledge: the way without, for who would rather not.
     local J = ns.GPSJumps
@@ -2200,7 +2203,7 @@ end
 function GPS:TakeOtherWay(other)
     local route = Route()
     if not (route and route.dest and other) then return end
-    self:Plan(route.dest.name, function() return self:BuildStops(route, nil, other.avoid, true, "first") end,
+    self:Plan(route.dest.name, function() return self:BuildStops(route, route.via, other.avoid, true, "first") end,
         function(steps, total, advice)
             if not (steps and Route() == route) then return end
             GPS.Replanned(route, steps, total, advice)
@@ -2740,9 +2743,9 @@ local function AdviceLines(route)
                           way = learn.way, step = GPS.StepNear(route, learn.p) }
     end
     for _, other in ipairs(route.others or {}) do
-        -- Against the route shown, both as planned: the header runs at the
-        -- pace seen (on foot where a mount was planned), a planned total never.
-        local more = other.total - (route.total or other.total)
+        -- Against the route planned as the way was (other.base), both as
+        -- planned: the header runs at the pace seen, a planned total never.
+        local more = other.total - (other.base or route.total or other.total)
         local diff = sformat(L[more >= 0 and "GPS_WAY_LONGER_FMT" or "GPS_WAY_SHORTER_FMT"], EtaText(math.abs(more)))
         local way = sformat(L["GPS_WAY_" .. other.way:upper() .. "_FMT"], diff)
         out[#out + 1] = { text = sformat(L["GPS_OTHER_WAY_FMT"], way), other = other }

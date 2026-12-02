@@ -1500,6 +1500,16 @@ local function Copy(t)
     return c
 end
 
+-- The flight masters steps learn, added to set.
+local function LearnedOn(steps, set)
+    for i = 1, #steps do
+        local s = steps[i]
+        if s.nodeID and (s.kind == "learn" or s.learn) then set[s.nodeID] = true end
+    end
+    return set
+end
+Route.LearnedOn = LearnedOn
+
 -- The trip with stops to learn flight masters, via = { id, name, p } or a
 -- list of them in the order the trip meets them: the way to each, a step
 -- to learn it, then on with its flight path known.
@@ -1531,14 +1541,18 @@ local function ViaStop(route, dest, opts, start, known, listed)
     for i = 2, #list do rest[#rest + 1] = list[i] end
     local here = Resolve(via.p)
     if not here then return nil end
-    -- Each leg works out its masters on the way as the trip would (o.advise as asked).
+    -- Each leg works out its masters on the way as the trip would (o.advise
+    -- as asked), never one of the trip's own stops.
     local o = Copy(opts)
     o.via, o.start, o.known, o.listed, o.draw = nil, start, known or false, listed, nil
+    o.skipLearn = Copy(opts.skipLearn or {})
+    for i = 1, #list do o.skipLearn[list[i].id] = true end
     -- The leg there says what it reaches, the flight master, not the stop's name as a place.
     local reachText = (L["GPS_REACH_FLIGHT_FMT"]):format(via.name or "?")
     local s1, t1, a1 = route:Build({ name = via.name, mapID = here.m, x = here.x, y = here.y, step = reachText }, o)
     if not s1 then return nil end
-    local learned = {}
+    -- What the leg there learned is known on every leg after.
+    local learned = LearnedOn(s1, {})
     for id in pairs(known or {}) do learned[id] = true end
     learned[via.id] = true
     o.start, o.known, o.startIndoors = here, known and learned or false, nil
@@ -1767,6 +1781,11 @@ function Route:Build(dest, opts)
         known, listed = opts.known or nil, opts.listed
     else
         known, listed, names = KnownSet(data)
+        -- Learned on a trip's legs before this one (opts.learned).
+        if known and opts.learned and next(opts.learned) then
+            known = Copy(known)
+            for id in pairs(opts.learned) do known[id] = true end
+        end
     end
     Route.Settle(opts, start.ci)
     if opts.via then return ViaStop(self, dest, opts, start, known, listed) end
