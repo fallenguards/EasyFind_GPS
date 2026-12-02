@@ -4,6 +4,27 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.12.0] - 2026-12-02
+
+### Added
+- **Take flights automatically**: at the route's flight master the GPS asks for a ride and picks the flight for you. Off by default, in the GPS settings; hold Shift to talk to the flight master as usual
+- **Directions by coordinates**: /gps 45 50 gives directions to that spot in your zone
+- **Directions from the quest tracker**: Alt-click a quest in the tracker or the quest log
+
+### Changed
+- **Settings page in sections**, with what to avoid as one row of checkboxes
+- **The Target button** picks a living creature nobody else has tagged, and lets corpses go
+- **Jumps from open ledges**: routes may jump down from places like Orgrimmar's flight tower where the fall is safe
+
+### Fixed
+- **Freewind Post's flight master**: routes ride the lift up instead of stopping on the ground below
+- **A stop behind a closed gate**: reached through the gate, not around the whole wall
+- **Feralas**: the trail up east of the Twin Colossals is walked
+- **Learning flight paths on the way**: each is learned once, and "Other way" lines compare like with like
+- **A hitch on a long route** when a plan failed, and **rerouting again and again** at the bottom of the Great Lift
+
+---
+
 ## [1.11.1] - 2026-12-01
 
 ### Fixed
