@@ -182,6 +182,20 @@ function tests.followingEnds_whenTheRouteIsAnothers_orTheMemberLeft()
     H.assertTrue(t.tickers[2].cancelled, "left the group")
 end
 
+-- A menu the game lays out from secret values (a battleground's unit
+-- frames in a fight, 2026-12-02): an addon's entry there makes the layout
+-- throw on them, so none is added when EasyFind says the menu is such.
+function tests.aMenuLaidOutFromSecrets_getsNoDirections()
+    local t = Load()
+    t.units.target = { guid = "Creature-0-1-2-3-448-0000ABCD", name = "Hogger" }
+    local asked
+    t.ns.UnitMenuRestricted = function(_, contextData) asked = contextData return true end
+    H.assertEq(#Menu(t, "TARGET", "target"), 0, "nothing added")
+    H.assertEq(asked and asked.unit, "target", "EasyFind was asked about this menu")
+    t.ns.UnitMenuRestricted = function() return false end
+    H.assertEq(Menu(t, "TARGET", "target")[2].label, "GPS_MENU_EASYFIND_DIRECTIONS", "else as before")
+end
+
 function tests.everyUnitMenuThatShowsANpcOrAMember_getsIt()
     local t = Load()
     for _, which in ipairs({ "TARGET", "FOCUS", "BOSS", "PARTY", "RAID_PLAYER", "RAID" }) do

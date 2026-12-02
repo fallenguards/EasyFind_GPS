@@ -336,7 +336,11 @@ if Menu and Menu.ModifyMenu then
     end
 
     for _, which in ipairs({ "TARGET", "FOCUS", "BOSS", "PARTY", "RAID_PLAYER", "RAID" }) do
-        Menu.ModifyMenu("MENU_UNIT_" .. which, function(_, root, contextData) AddUnitDirections(root, contextData) end)
+        Menu.ModifyMenu("MENU_UNIT_" .. which, function(owner, root, contextData)
+            -- A menu laid out from secret values: nothing added (NoteMenus.lua).
+            local restricted = ns.UnitMenuRestricted
+            if not (restricted and restricted(owner, contextData)) then AddUnitDirections(root, contextData) end
+        end)
     end
 end
 
