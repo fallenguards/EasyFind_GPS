@@ -872,7 +872,8 @@ end
 
 -- A spot reached only round by a far shore (a trainer just off a bank the
 -- grid does not step down from) is walked to within 8 yards when that is
--- far shorter; a way only somewhat longer keeps the spot itself.
+-- far shorter, or saves more than any stairway costs; a way only somewhat
+-- longer keeps the spot itself.
 function tests.walk_aSpotReachedOnlyFarRoundEndsBesideIt()
     local _, ns, Route = fresh()
     withNav(ns, function(sx, sy, tx, ty)
@@ -889,15 +890,24 @@ function tests.walk_aSpotReachedOnlyFarRoundEndsBesideIt()
     H.assertEq(steps[#steps].near, 8, "the walk ends within the arrival's reach")
     H.assertTrue(total < 1484.6 / 7 + 1, "priced the short way: " .. tostring(total))
 
-    -- From the start only, 1.4 times the line: no near end anywhere.
-    withNav(ns, function(sx, sy, tx, ty)
-        if math.abs(sx) < 0.01 and math.abs(sy + 50) < 0.01 and math.abs(tx - 1050) < 0.01 and math.abs(ty - 1000) < 0.01 then
-            return { sx, sy, 0, 1000, tx, ty }
-        end
-        return { sx, sy, tx, ty }
-    end)
-    steps = build(Route, P(1, 0, -0.005), spot, { data = d, groundSpeed = 7 })
-    H.assertNil(steps[#steps].near, "somewhat longer: the spot itself")
+    -- From the start only, by a bend.
+    local function roundBy(x, y)
+        withNav(ns, function(sx, sy, tx, ty)
+            if math.abs(sx) < 0.01 and math.abs(sy + 50) < 0.01 and math.abs(tx - 1050) < 0.01 and math.abs(ty - 1000) < 0.01 then
+                return { sx, sy, x, y, tx, ty }
+            end
+            return { sx, sy, tx, ty }
+        end)
+        return build(Route, P(1, 0, -0.005), spot, { data = d, groundSpeed = 7 })
+    end
+    steps = roundBy(300, 800)
+    H.assertNil(steps[#steps].near, "200 yd longer: the spot itself")
+
+    -- 1.7 times the line, 1100 yd more than beside it: a stop just inside a
+    -- shut gate, reached round the wall's end (Silverpine, 2026-12-02).
+    steps, total = roundBy(0, 1400)
+    H.assertEq(steps[#steps].near, 8, "more saved than any stairway costs: beside it")
+    H.assertTrue(total < 1484.6 / 7 + 1, "priced the short way: " .. tostring(total))
 end
 
 -- Without a walking grid, the straight line stands, with the 1.x detour.

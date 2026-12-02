@@ -429,6 +429,10 @@ local BOARD, BOARD_NEAR = { near = 40 }, 600
 -- Only then: a floor under an upstairs trainer is near too.
 local GOAL_NEAR = 8
 local goalOpts = { near = GOAL_NEAR }
+-- Or when that saves more than any stairway costs: a stop just inside a
+-- shut gate was reached round the wall's end (Silverpine 46.1, 85.7,
+-- 2026-12-02: 2686 against 1456, under the half by little).
+local GOAL_NEAR_SAVES = 300
 -- A goal on ground the grid lost (Hgarth's ledge, its trail too steep for
 -- the bake): the nearest ground reached within this, the rest straight.
 local LOST_NEAR = 60
@@ -474,10 +478,10 @@ local function PriceWalk(g, i, j, room)
             cost, beyond, time = Nav.Walk(a.ci, from.wx, from.wy, to.wx, to.wy,
                                           (limit or rev) and { near = BOARD.near, limit = limit, reverse = rev } or BOARD)
         end
-        if j == g.goal and (not cost or cost > 2 * straight + 50) then
+        if j == g.goal and (not cost or cost > 2 * straight + 50 or cost > straight + GOAL_NEAR_SAVES) then
             goalOpts.limit = limit
             local nc, nb, nt = Nav.Walk(a.ci, a.wx, a.wy, b.wx, b.wy, goalOpts)
-            if nc and (not cost or (nc * 2 < cost and cost - nc > 100)) then
+            if nc and (not cost or (nc * 2 < cost and cost - nc > 100) or cost - nc > GOAL_NEAR_SAVES) then
                 cost, beyond, time = nc, nb, nt
                 g.walkNear[key] = GOAL_NEAR
             elseif not cost and nb then
