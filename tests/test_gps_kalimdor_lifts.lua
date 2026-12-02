@@ -11,6 +11,7 @@ local RECTS = {
     [1456] = { -1545.83, -527.08, -850.0, 516.67 },
     [1454] = { 1338.46, -5083.21, 2273.88, -3680.6 },
     [1442] = { -339.58, -1637.5, 2916.67, 3245.83 },   -- Stonetalon Mountains
+    [1441] = { -6900, -4833.33, -3966.67, -433.33 },    -- Thousand Needles
 }
 
 local CLIENTS = {
@@ -138,6 +139,20 @@ function tests.hgarth_onALedgeTheGridLost_isWalkedTo()
         else
             H.assertEq(last and last.near, 60, c.data .. ": its last walk ends near him, the rest straight")
         end
+    end
+end
+
+-- Under Freewind Post's mesas, its flight master overhead: no walk climbs
+-- there, and the route went straight at him from the ground below, short
+-- of him, never up the lift (Forever, 2026-12-02).
+function tests.underFreewindPost_ridesTheLiftToItsFlightMaster()
+    local FLIGHT_MASTER = { name = "Freewind Post", mapID = 1441, x = 0.4502, y = 0.4913 }
+    local UNDER = { ci = 1, wx = -5336.6, wy = -2435.3, m = 1441, x = 0.455, y = 0.467 }
+    for _, c in ipairs({ CLIENTS[1], CLIENTS[2] }) do
+        local steps = Route(c)(FLIGHT_MASTER, UNDER)
+        H.assertNotNil(Lift(steps), c.data .. ": up the lift")
+        local last = steps and steps[#steps]
+        H.assertNil(last and last.near, c.data .. ": walked to him, not near")
     end
 end
 

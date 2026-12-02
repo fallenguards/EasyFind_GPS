@@ -345,6 +345,7 @@ local function BuildGraph(ctx)
         fly = ctx.canFly or nil,
         ride = (not ctx.canFly and travelSpeed > RUN + 0.5) or nil,
         walkSec = {}, walkWind = {}, walkNear = {}, least = {}, travel = {}, rides = {},
+        footless = {},
         data = data,
     }
 end
@@ -426,7 +427,9 @@ local BOARD, BOARD_NEAR = { near = 40 }, 600
 -- The goal reached only a long way round (a trainer just off a bank the
 -- grid does not step down from) is walked to within this many yards, the
 -- arrival's own reach (GPS.lua ARRIVE.spot), when that is far shorter.
--- Only then: a floor under an upstairs trainer is near too.
+-- Only then: a floor under an upstairs trainer is near too. A goal no walk
+-- reaches is gone near only once no route reaches it (Build's second
+-- try): Freewind Post's flight master is up a lift, not the ground below.
 local GOAL_NEAR = 8
 local goalOpts = { near = GOAL_NEAR }
 -- Or when that saves more than any stairway costs: a stop just inside a
@@ -472,13 +475,18 @@ local function PriceWalk(g, i, j, room)
         -- yard off the road raises, so its limit is that much wider.
         local yards = room and room < mhuge and (room - g.mountUp) * g.travelSpeed or nil
         local limit = yards and yards * (Nav.CostOverTime and Nav.CostOverTime() or 1) or nil
-        local cost, beyond, time = Nav.Walk(a.ci, from.wx, from.wy, to.wx, to.wy,
-                                            (limit or rev) and { limit = limit, reverse = rev } or nil)
-        if not cost and not beyond and (CROSSING[ni.kind] or CROSSING[nj.kind]) and straight <= BOARD_NEAR then
+        local cost, beyond, time
+        if not g.footless[key] then
             cost, beyond, time = Nav.Walk(a.ci, from.wx, from.wy, to.wx, to.wy,
-                                          (limit or rev) and { near = BOARD.near, limit = limit, reverse = rev } or BOARD)
+                                          (limit or rev) and { limit = limit, reverse = rev } or nil)
+            if not cost and not beyond and (CROSSING[ni.kind] or CROSSING[nj.kind]) and straight <= BOARD_NEAR then
+                cost, beyond, time = Nav.Walk(a.ci, from.wx, from.wy, to.wx, to.wy,
+                                              (limit or rev) and { near = BOARD.near, limit = limit, reverse = rev } or BOARD)
+            end
+            if j == g.goal and not cost and not beyond then g.footless[key] = true end
         end
-        if j == g.goal and (not cost or cost > 2 * straight + 50 or cost > straight + GOAL_NEAR_SAVES) then
+        if j == g.goal and (cost and (cost > 2 * straight + 50 or cost > straight + GOAL_NEAR_SAVES)
+                            or not cost and g.lost) then
             goalOpts.limit = limit
             local nc, nb, nt = Nav.Walk(a.ci, a.wx, a.wy, b.wx, b.wy, goalOpts)
             if nc and (not cost or (nc * 2 < cost and cost - nc > 100) or cost - nc > GOAL_NEAR_SAVES) then
@@ -1793,6 +1801,12 @@ function Route:Build(dest, opts)
     -- A city on high is its gate up top, not any step onto its map.
     if dest.zone and not (gate and gate.up) then ZoneGoal(g, dest.mapID) end
     local path = Solve(g)
+    -- No route reaches the goal itself: again, the walks to it ending near.
+    if not path and g.nav and next(g.footless) then
+        g.lost = true
+        for key in pairs(g.footless) do g.walkSec[key], g.walkWind[key], g.least[key] = nil, nil, nil end
+        path = Solve(g)
+    end
     if not path then return nil end
     local cost = PathSeconds(g, path)
     local steps = Steps(g, path, dest.name, dest.step)
