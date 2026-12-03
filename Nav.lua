@@ -137,7 +137,8 @@ local function Reader(s, at)
         if v % 2 == 1 then return -(v + 1) / 2 end
         return v / 2
     end
-    return u, i
+    local function more() return pos <= #s end
+    return u, i, more
 end
 
 local worlds = {}
@@ -249,10 +250,10 @@ local function DecodeTile(w, key)
     -- drops to, each with its height in yards and the cells out it lands
     -- after it; dropIn[o] the floors that drop onto o the same way. nil in
     -- a tile without one.
-    local drop, dropIn
+    local drop, dropIn, split
     local at = NN + f + mfloor((NN + 7) / 8) + 1
     if at <= #raw then
-        local u = Reader(raw, at)
+        local u, i, more = Reader(raw, at)
         local n = u()
         if n > 0 then
             drop, dropIn = {}, {}
@@ -269,11 +270,32 @@ local function DecodeTile(w, key)
                 into[#into + 1], into[#into + 2], into[#into + 3] = from, h, reach
             end
         end
+        -- Cells a wall splits: split[cell] the parting west and north (in
+        -- cells from the middle), then per floor by rank its side west and
+        -- north (1, -1, 0 for neither); top the highest sided rank.
+        if more() then
+            local m = u()
+            if m > 0 then
+                split = {}
+                local cc = -1
+                for _ = 1, m do
+                    cc = cc + u()
+                    local part = { i() / 64, i() / 64, top = 0 }
+                    for r = 1, U16(cf, cc + 2) - U16(cf, cc + 1) do
+                        local v = u()
+                        local west, north = v % 3 - 1, mfloor(v / 3) - 1
+                        part[2 * r + 1], part[2 * r + 2] = west, north
+                        if west ~= 0 or north ~= 0 then part.top = r - 1 end
+                    end
+                    split[cc] = part
+                end
+            end
+        end
     end
     local tx, ty = mfloor(key / 64), key % 64
     return { key = key, tx = tx, ty = ty, N = N, NN = NN, nf = f, cf = cf, fc = fc,
              fb = tconcat(fbParts), fl = raw:sub(NN + 1, NN + f), sx = ORIGIN - ty * TILE - TILE, sy = ORIGIN - tx * TILE - TILE,
-             drop = drop, dropIn = dropIn }
+             drop = drop, dropIn = dropIn, split = split }
 end
 
 -- By a floor's byte: its west link, its north link, its swimming factor
@@ -561,14 +583,18 @@ local PULLED = 0.955
 -- wants (the player's named one, a spawn's height); else indoors an
 -- indoor one (a journey's end of unknown height: a cave under its hill),
 -- else one outdoors, then ground over water (one stands on the ground
--- beside a swim), else the highest; off the grid the nearest within
+-- beside a swim), else the highest, a wall's two sides ranked as their
+-- higher one and the point's side first; off the grid the nearest within
 -- SNAP_CELLS (or snap).
 local function Locate(w, x, y, indoors, snap)
     local key, sx, sy = TileOf(x, y)
     local t = Tile(w, key)
     if not t then return nil end
     local N, cell = w.N, w.cell
-    local r0, c0 = mfloor((x - sx) / cell), mfloor((y - sy) / cell)
+    local fr, fc = (x - sx) / cell, (y - sy) / cell
+    local r0, c0 = mfloor(fr), mfloor(fc)
+    local split = t.split and t.split[r0 * N + c0]
+    fr, fc = fr - r0 - 0.5, fc - c0 - 0.5
     local want = Floors and Floors.Want(w.ci, x, y)
     if want and want.inside then indoors = true end
     for ring = 0, snap or SNAP_CELLS do
@@ -583,6 +609,13 @@ local function Locate(w, x, y, indoors, snap)
                         local score = ((indoors and inside) or (not indoors and not inside)) and 100 or 0
                         if sbyte(t.fb, g) % 2 == 0 then score = score + 50 end
                         score = score + (g - first) - ring * 1000
+                        if split and ring == 0 then
+                            local k = 2 * (g - first) + 3
+                            if split[k] ~= 0 or split[k + 1] ~= 0 then
+                                local side = split[k] * (fc - split[1]) + split[k + 1] * (fr - split[2])
+                                score = score + split.top - (g - first) + (side > 0 and 0.5 or side < 0 and -0.5 or 0)
+                            end
+                        end
                         if want then score = score + Floors.Score(w.ci, key, cc, g - first, want) end
                         if not bestScore or score > bestScore then best, bestScore = g, score end
                     end
@@ -1461,9 +1494,10 @@ end
 -- A point's distance from each landmark: the least, over its tile's
 -- sides, of the way to the side (rev: from it, the walk's end) and the
 -- side's own; false where unknown. Kept by the point, so every walk
--- between fixed spots is bounded at once.
+-- between fixed spots is bounded at once; by the point itself, as a yard
+-- away can lie across a wall, on another floor.
 local function Marks(w, x, y, rev)
-    local key = mfloor(x) .. ":" .. mfloor(y) .. (rev and "<" or "")
+    local key = x .. ":" .. y .. (rev and "<" or "")
     local m = w.marks[key]
     if m ~= nil then return m or nil end
     w.used = GetTime()
@@ -1572,7 +1606,8 @@ end
 -- not found within the limit asked.
 local BEYOND = { beyond = true }
 local function Kept(w, ax, ay, bx, by, opts)
-    local key = mfloor(ax / 4) .. ":" .. mfloor(ay / 4) .. ":" .. mfloor(bx / 4) .. ":" .. mfloor(by / 4)
+    -- By the points themselves: a yard away can lie across a wall.
+    local key = ax .. ":" .. ay .. ":" .. bx .. ":" .. by
         .. ((opts and opts.indoorsA) and "i" or "") .. ((opts and opts.indoorsB) and "i" or "")
         .. ((opts and opts.limit) and ("L" .. mfloor(opts.limit)) or "")
         .. ((opts and opts.near) and ("N" .. opts.near) or "")
