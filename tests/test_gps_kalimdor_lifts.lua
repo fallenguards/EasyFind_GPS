@@ -65,7 +65,7 @@ local function Route(client)
             { data = ns.GPSData, start = start or { ci = 1, wx = 1630, wy = -4420, m = 1454, x = 0.5, y = 0.5 },
               faction = "Horde", canFly = false, groundSpeed = 7, known = {},
               owns = function() return false end, cooldown = function() return 0 end })
-    end
+    end, ns
 end
 
 local function Lift(steps)
@@ -135,6 +135,25 @@ function tests.hgarth_onALedgeTheGridLost_isWalkedTo()
         for _, s in ipairs(steps or {}) do H.assertNil(s.noWay, c.data .. ": no step without a way") end
         local last = steps and steps[#steps]
         H.assertNil(last and last.near, c.data .. ": up the drawn trail, to him")
+    end
+end
+
+-- The Crossroads tower's top (Darsok Swiftdagger): its ramp meets the top
+-- across a cell corner, which four-way links cannot hold (drawn in
+-- paths.txt). His cell keeps the top over the tower's two floors.
+function tests.theCrossroadsTowersTop_isKeptAndJoined()
+    for _, c in ipairs(CLIENTS) do
+        local _, ns = Route(c)
+        local Nav = ns.GPSNav
+        local key, g, cell, n = Nav.Probe(1, -474.9, -2607.7, nil, true)
+        local cf = Nav._worlds[1].tiles[key].cf
+        local function U16(i)
+            local hi, lo = cf:byte(2 * i - 1, 2 * i)
+            return hi * 256 + lo
+        end
+        H.assertEq(U16(cell + 2) - U16(cell + 1), 3, c.walk .. ": floors in Darsok Swiftdagger's cell")
+        H.assertEq(g, U16(cell + 2) - 1, c.walk .. ": his spot on the top")
+        H.assertTrue(n > 0, c.walk .. ": the top joined to the tile's ways out")
     end
 end
 
