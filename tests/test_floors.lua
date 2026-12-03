@@ -17,8 +17,10 @@ local NORTH_TOP = { 1596.0, 282.7 }            -- and its top one in the Ruins
 
 -- Each client's grid and table; Forever's Undercity is a model of its own.
 local CLIENTS = {
-    { caps = "era", walk = "Walk_EasternKingdoms_Era.lua", floors = "Floors_Era.lua", data = "Data_Era.lua", cells = 5000 },
-    { caps = "tbc", walk = "Walk_EasternKingdoms_TBC.lua", floors = "Floors_TBC.lua", data = "Data_TBC.lua", cells = 5000 },
+    { caps = "era", walk = "Walk_EasternKingdoms_Era.lua", kalimdor = "Walk_Kalimdor_Era.lua", floors = "Floors_Era.lua",
+      data = "Data_Era.lua", cells = 5000, kalimdorCells = 1000 },
+    { caps = "tbc", walk = "Walk_EasternKingdoms_TBC.lua", kalimdor = "Walk_Kalimdor_TBC.lua", floors = "Floors_TBC.lua",
+      data = "Data_TBC.lua", cells = 5000, kalimdorCells = 1000 },
     { caps = "forever", walk = "Walk_EasternKingdoms.lua", kalimdor = "Walk_Kalimdor.lua", floors = "Floors_Forever.lua",
       data = "Data_Forever.lua", cells = 2000, kalimdorCells = 1000 },
 }

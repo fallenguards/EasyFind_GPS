@@ -13,9 +13,10 @@ local NAMDO = { -4923.5, 725.5 }       -- 253, at its far end
 local PORTAL = { -5161.3, 939.6 }      -- 258, the instance's door
 local SURFACE = { -5336.7, 562.8 }     -- 396, Onin MacHammar, out on the snow
 
--- Era and TBC join with their grids rebuilt the same way.
 local CLIENTS = {
     { caps = "forever", walk = "Walk_EasternKingdoms.lua", floors = "Floors_Forever.lua", data = "Data_Forever.lua" },
+    { caps = "era", walk = "Walk_EasternKingdoms_Era.lua", floors = "Floors_Era.lua", data = "Data_Era.lua" },
+    { caps = "tbc", walk = "Walk_EasternKingdoms_TBC.lua", floors = "Floors_TBC.lua", data = "Data_TBC.lua" },
 }
 
 local function Client(c)
