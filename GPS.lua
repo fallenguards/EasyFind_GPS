@@ -3071,8 +3071,12 @@ local function Render(container)
         y = y + rowH
         if tips then PlaceTips(TipsAfter(tips, i, #route.steps)) end
     end
-    for i = 1, first - 1 do rows[i]:Hide() end
-    for i = (only or shown) + 1, #rows do rows[i]:Hide() end
+    -- Rows are made as steps are first drawn: a list opened mid-route with
+    -- done steps hidden has none for them.
+    local last = only or shown
+    for i, row in pairs(rows) do
+        if i < first or i > last then row:Hide() end
+    end
     -- Arrived: the report line goes under the announcement.
     if route.arrived and container.empty:IsShown() then
         local eb, lt = container.empty:GetBottom(), container.list:GetTop()
