@@ -106,16 +106,17 @@ end
 -- The walk from where it was found, once drawn: the route's own walks
 -- by the planner, one from where the player strayed to by GPS.DrawWalk
 -- in the planner's slices, asked here and again while it was busy. nil
--- until then; the arrow points straight meanwhile.
+-- until then; the arrow points straight meanwhile. A ghost's to its
+-- corpse (walk.ghost), its ways back onto it too, take any drop.
 local function Drawn(ci, w, tx, ty, near)
     local find = ns.GPSRoute and ns.GPSRoute.WalkPath
     if not find then w.path = false return false end
-    local path = find(ci, w.fx, w.fy, tx, ty, true, near)
+    local path = find(ci, w.fx, w.fy, tx, ty, true, near, walk.ghost)
     if path == nil then
         local now = GetTime()
         if not (w.asked and now - w.asked < (w.wait or REFIND)) then
             local draw = ns.GPS.DrawWalk
-            if draw and draw(ci, w.fx, w.fy, tx, ty, near) then
+            if draw and draw(ci, w.fx, w.fy, tx, ty, near, walk.ghost) then
                 -- Never answered (its search threw): half as often each time.
                 w.asked, w.wait = now, w.wait and mmin(w.wait * 2, REFIND_MOST) or REFIND
             else
@@ -410,6 +411,7 @@ local function Take(r, now)
     local atLift = sci == ci and sx ~= nil and AtLift(route, index, ci, px, py)
     if walk.route ~= route or walk.index ~= index or walk.tx ~= tx or walk.ty ~= ty or (atLift and not walk.fromStart) then
         walk.route, walk.index, walk.tx, walk.ty, walk.near = route, index, tx, ty, step.near
+        walk.ghost = step.corpse
         if sci == ci and sx then
             Find(ci, sx, sy, -mhuge)
             walk.fromStart = true

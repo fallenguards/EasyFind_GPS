@@ -554,6 +554,8 @@ function Nav.SetDropLimit(yards)
     end
 end
 
+function Nav.DropLimit() return dropLimit end
+
 local function Limit(w) return dropLimit or w.data.safe or 0 end
 
 -- The heights continent ci's data knows: safe (costs nothing) and survive

@@ -60,8 +60,8 @@ end
 
 function tests.aWalkAskedFor_isSearchedUnderTheRoutesSettings()
     local src = Source()
-    local draw = Cut(src, "function GPS.DrawWalk(ci, sx, sy, tx, ty, near)", "\nend\n")
-    H.assertTrue(Before(draw, "GPS.SettleGrid()", "Engine.WalkPath(ci, sx, sy, tx, ty, nil, near)"), "the follower's and the map's walks")
+    local draw = Cut(src, "function GPS.DrawWalk(ci, sx, sy, tx, ty, near, ghost)", "\nend\n")
+    H.assertTrue(Before(draw, "GPS.SettleGrid()", "Engine.WalkPath(ci, sx, sy, tx, ty, nil, near, ghost)"), "the follower's and the map's walks")
     local after = Cut(src, "local function AfterRoute(onlyDraw)", "\nGPS.AfterRoute = AfterRoute\n")
     H.assertTrue(Before(after, "GPS.SettleGrid()", "Engine.DrawWalks(route.steps, route.from)"), "the route's walks not drawn yet")
 end

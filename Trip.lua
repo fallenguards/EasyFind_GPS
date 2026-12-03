@@ -199,7 +199,7 @@ local function Corridor(route)
             if now and now.route == route and now.index == i and now.path then
                 path, first, ax, ay = now.path, (now.seg or 0) + 1, now.px, now.py
             else
-                path = not s.fly and Engine.WalkPath(ci, sx, sy, tx, ty, true, s.near) or nil
+                path = not s.fly and Engine.WalkPath(ci, sx, sy, tx, ty, true, s.near, s.corpse) or nil
                 first, ax, ay = 2, sx, sy
                 if path then ax, ay = path.pts[1], path.pts[2] end
             end

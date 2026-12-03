@@ -1248,7 +1248,7 @@ local function OffRoute(route, ci, px, py)
     if ci ~= tci then return true end
     if step.fly or ToSegment(px, py, fx, fy, tx, ty) <= OFF_ROUTE_YARDS then return false end
     local Engine = ns.GPSRoute
-    local way = Engine and Engine.WalkPath and Engine.WalkPath(tci, fx, fy, tx, ty, true, step.near)
+    local way = Engine and Engine.WalkPath and Engine.WalkPath(tci, fx, fy, tx, ty, true, step.near, step.corpse)
     -- Its way not drawn yet: nothing to be off.
     if way == nil then return false end
     local pts = way and way.pts or {}
@@ -1293,7 +1293,7 @@ function GPS.ThroughDoor(route, ci, px, py)
     local tci, tx, ty = PointWorld(step.go or step.arrive)
     local Engine = ns.GPSRoute
     if not (fci and tci == fci and ci == tci and Engine and Engine.WalkPath) then return true end
-    local way = Engine.WalkPath(tci, fx, fy, tx, ty, true, step.near)
+    local way = Engine.WalkPath(tci, fx, fy, tx, ty, true, step.near, step.corpse)
     local pts = way and way.pts
     for v = pts and #pts - 3 or 0, 1, -2 do
         local dx, dy = tx - pts[v], ty - pts[v + 1]
@@ -2182,15 +2182,16 @@ GPS.AfterRoute = AfterRoute
 
 -- A walk the follower needs (from where the player strayed to), drawn in
 -- the planner's slices; the follower reads it once it is there. Refused
--- while the planner runs or a job waits for it: asked again.
-function GPS.DrawWalk(ci, sx, sy, tx, ty, near)
+-- while the planner runs or a job waits for it: asked again. ghost: a
+-- ghost's walk to its corpse (Route.WalkPath).
+function GPS.DrawWalk(ci, sx, sy, tx, ty, near, ghost)
     local Engine = ns.GPSRoute
     if jobsPending > 0 or GPS:IsPlanning() or not (Engine and Engine.WalkPath) then return false end
     GPS:Plan(nil, function()
         local Nav = ns.GPSNav
         GPS.SettleGrid()
         if Nav then Nav.yieldCo = coroutine.running() end
-        Engine.WalkPath(ci, sx, sy, tx, ty, nil, near)
+        Engine.WalkPath(ci, sx, sy, tx, ty, nil, near, ghost)
         if Nav then Nav.yieldCo = nil end
         return true
     end, function()

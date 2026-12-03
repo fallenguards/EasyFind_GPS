@@ -533,7 +533,7 @@ end
 local function DrawWalk(s, a)
     local b = s.go or s.arrive
     if Walked(s) and a and b and a.wx and b.wx and a.ci == b.ci and Dist(a, b) > 5 then
-        Route.WalkPath(a.ci, a.wx, a.wy, b.wx, b.wy, nil, s.near)
+        Route.WalkPath(a.ci, a.wx, a.wy, b.wx, b.wy, nil, s.near, s.corpse)
     end
 end
 
@@ -1949,7 +1949,7 @@ end
 -- Floors.lua, the Walk files' sizes; tests/test_kept_walk_rules.lua holds
 -- it to them): a change there finds kept walks again, in development too
 -- (a walk out of a mine came back straight after its fix, 2026-11-25).
-local KEPT_WALK_RULES = "bd41b98d"
+local KEPT_WALK_RULES = "182a1132"
 local KEPT_WALK_VER
 do
     local Meta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
@@ -1987,18 +1987,25 @@ end
 -- nil too when it is not drawn yet; the planner draws, everything else
 -- asks lazily and is told when it is there (the shown route's own ways
 -- first, Route.ShowWalks). near: it ends within that many yards of
--- (tx, ty), as its step was priced (step.near).
-function Route.WalkPath(ci, sx, sy, tx, ty, lazy, near)
+-- (tx, ty), as its step was priced (step.near). ghost: a ghost's walk to
+-- its corpse, taking any drop (no fall damage), kept apart.
+function Route.WalkPath(ci, sx, sy, tx, ty, lazy, near, ghost)
     local Nav = ns.GPSNav
     if not (Nav and Nav.Ensure(ci)) then return nil end
-    if lazy then
+    if lazy and not ghost then
         local way = shown[EndsKey(ci, sx, sy, tx, ty, near)]
         if way then return way end
     end
-    local key = WalkKey(ci, sx, sy, tx, ty, near)
+    local key = ghost and "ghost:" .. EndsKey(ci, sx, sy, tx, ty, near) or WalkKey(ci, sx, sy, tx, ty, near)
     local path = walkPaths[key]
     if path == nil and not lazy then
+        local limit
+        if ghost then
+            limit = Nav.DropLimit()
+            Nav.SetDropLimit(mhuge)
+        end
         local pts, _, time, jumps, levels, doors = Nav.Path(ci, sx, sy, tx, ty, near and { near = near } or nil)
+        if ghost then Nav.SetDropLimit(limit) end
         if pts then
             local cum = Cum(pts)
             local list, through
