@@ -4,6 +4,25 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.13.0] - 2026-12-04
+
+### Changed
+- **Back to your corpse**: as a ghost, the way to your corpse takes any drop, as fall damage no longer counts, and rides a lift when your body lies at its foot
+- **The route past the map's edge**: under a map addon that shows the world around a zone, the route line keeps going past the zone's edge
+
+### Fixed
+- **Walls and palisades**: routes no longer walk through palisades such as Hammerfall's, and a route starting right beside a wall starts on your side of it. On every game version
+- **Crossroads tower**: routes reach the top of the Crossroads tower and the zeppelin tower outside Orgrimmar
+- **Take flights automatically**: no longer takes a flight meant for a later stop while one comes before it
+- **Right-click menus in a fight**: a unit's right-click menu no longer shows an error in battlegrounds
+- **The step list**: no error when it first opens partway through a route with completed steps hidden
+- **The route's marks on the map**: no longer flash large for a moment when a map addon jumps the zoom
+- **Undercity**: a route started at the edge of a lift's room at the bottom no longer runs along the canals below you, through the wall
+- **Back to your corpse in Undercity**: the way back no longer falls from the Ruins of Lordaeron through the ground into the city, and a body the game places nowhere (died on a lift) is found where you died
+- **A route kept over a logout**: a route planned more than two hours before you log back in is kept while you are still on its way, such as a long corpse run
+
+---
+
 ## [1.12.0] - 2026-12-02
 
 ### Added
