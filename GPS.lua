@@ -482,6 +482,11 @@ function GPS.PlayerStart()
         local p = CorpsePoint()
         if p then return p end
     end
+    return GPS.PlayerHere()
+end
+
+-- Where the player stands, dead or a ghost too.
+function GPS.PlayerHere()
     local m = C_Map.GetBestMapForUnit("player")
     local ok, pos
     if m then ok, pos = pcall(C_Map.GetPlayerMapPosition, m, "player") end
@@ -1523,6 +1528,39 @@ local function LeadToCorpse()
                                    mapID = p.m, x = p.x, y = p.y, go = p, arrive = p, sec = 0,
                                    from = ci and { ci = ci, wx = px, wy = py } or nil })
     StepsChanged(route, i)
+    if not healer and GPS.PlanCorpseLeg then GPS.PlanCorpseLeg(route) end
+end
+
+-- The way to the body planned as any route is, taken over the plain walk
+-- when it rides a lift (a body at Undercity's lift foot: the walk alone
+-- went round by the sewers, 2026-12-04). Every step of it is the corpse's.
+-- The walk to the body while it is the whole leg (none planned in yet).
+function GPS.LegToPlan(route)
+    local i = route.active or 1
+    local walk, before, after = route.steps[i], route.steps[i - 1], route.steps[i + 1]
+    if walk and walk.corpse and not walk.spirit and walk.go and not (before and before.corpse)
+        and not (after and after.corpse) then return walk end
+    return nil
+end
+
+function GPS.TakeCorpseLeg(route, steps)
+    local i = route.active or 1
+    if not (GPS.LegToPlan(route) and steps and #steps > 1) then return false end
+    local lift = false
+    for k = 1, #steps do
+        local kind = steps[k].kind
+        if kind == "elevator" then lift = true elseif kind ~= "travel" then return false end
+    end
+    if not lift then return false end
+    -- The walk to the body stays the leg's last step: the plan's own last
+    -- walk (to the same spot) gives way to it.
+    local n = steps[#steps].kind == "travel" and #steps - 1 or #steps
+    for k = n, 1, -1 do
+        steps[k].corpse = true
+        table.insert(route.steps, i, steps[k])
+    end
+    StepsChanged(route, i)
+    return true
 end
 
 -- Set while a guide's step says to die and respawn (the gps deathSkip
@@ -1543,9 +1581,11 @@ function GPS.SetDeathSkip(on)
         local step = route.steps[i]
         if step.corpse then
             if step.spirit == on and sameSpot then return end
-            table.remove(route.steps, i)
             break
         end
+    end
+    for i = #route.steps, 1, -1 do
+        if route.steps[i].corpse then table.remove(route.steps, i) end
     end
     LeadToCorpse()
 end
@@ -1553,19 +1593,21 @@ end
 local function Risen()
     local route = Route()
     if not (route and route.steps) then return end
-    for i = 1, #route.steps do
+    -- Every step of the way to the body goes (a lift ridden on it too).
+    local active, any = route.active or 1, false
+    for i = #route.steps, 1, -1 do
         if route.steps[i].corpse then
             table.remove(route.steps, i)
-            local active = route.active or 1
             if active > i then active = active - 1 end
-            if not route.steps[active] then return Arrive(route) end
-            StepsChanged(route, active)
-            -- Risen away from where it goes on (a spirit healer): from here.
-            local ci, px, py = PlayerWorldPos()
-            if ci and OffRoute(route, ci, px, py) then Reroute(route) end
-            return
+            any = true
         end
     end
+    if not any then return end
+    if not route.steps[active] then return Arrive(route) end
+    StepsChanged(route, active)
+    -- Risen away from where it goes on (a spirit healer): from here.
+    local ci, px, py = PlayerWorldPos()
+    if ci and OffRoute(route, ci, px, py) then Reroute(route) end
 end
 
 local function GhostOrRisen()
@@ -1577,7 +1619,23 @@ GPS.LeadToCorpse, GPS.Risen = LeadToCorpse, Risen   -- dev tools
 -- when the game gives none (on Undercity's lift, 2026-12-04).
 function GPS.NoteDeath(dead)
     local cc = CharDB()
-    if cc then cc.deathAt = dead and GPS.PlayerStart() or nil end
+    if cc then cc.deathAt = dead and GPS.PlayerHere() or nil end
+end
+
+-- The way to the body planned from where the ghost stands, once the planner
+-- is free and once a load: a walk kept from before it (a relog as a
+-- ghost) too. No flights, hearth or portals for a ghost, any drop.
+GPS.legAsked = setmetatable({}, { __mode = "k" })
+function GPS.PlanCorpseLeg(route)
+    local walk = GPS.LegToPlan(route)
+    if not walk or GPS.legAsked[walk] or GPS:IsPlanning() then return end
+    local here = GPS.PlayerHere()
+    if not here then return end
+    GPS.legAsked[walk] = true
+    local dest = { mapID = walk.go.m, x = walk.go.x, y = walk.go.y, name = walk.text }
+    local avoid = { taxi = true, hearth = true, teleports = true, portal = true }
+    GPS:Plan(nil, function() return GPS:BuildRoute(dest, nil, avoid, true, nil, here, math.huge) end,
+        function(steps) if Route() == route then GPS.TakeCorpseLeg(route, steps) end end, true)
 end
 
 -- The route moves on to step target ("arrive": its end), unless a stop
@@ -1625,6 +1683,7 @@ local function Tick()
     -- risen player still carrying one: put right here, every second. A
     -- ghost on its way to its corpse: nothing else counts until it rises.
     local ghost = UnitIsGhost("player") == true
+    local leg = false
     if ghost ~= (step.corpse == true) then
         GhostOrRisen()
         -- A ghost the corpse leg could not be given: on as for the living
@@ -1632,11 +1691,17 @@ local function Tick()
         local now = route.steps[route.active or 1]
         if not (ghost and now and not now.corpse) then return end
     elseif ghost then
-        return
+        GPS.PlanCorpseLeg(route)
+        -- A lift on the way to the body is ridden as any; the walk to the
+        -- body itself ends as the player rises. The route is not planned
+        -- again meanwhile: a ghost's plans start at its corpse.
+        local nxt = route.steps[(route.active or 1) + 1]
+        if not (nxt and nxt.corpse) then return end
+        leg = true
     end
     -- Kept from before its lift's doors changed, or a switch flipped while
     -- a route was being found: planned again from here.
-    if (route.replan or GPS.replanAsked) and not GPS:IsPlanning() then
+    if not leg and (route.replan or GPS.replanAsked) and not GPS:IsPlanning() then
         route.replan, GPS.replanAsked = nil, nil
         Reroute(route)
         return
@@ -1644,7 +1709,7 @@ local function Tick()
     -- Planned under other switches than stand now (kept through a reload
     -- from before a flip): planned again, once a change.
     local avoidKey = GPS.AvoidKey(route.wayAvoid)
-    if route.avoidKey ~= avoidKey and not GPS:IsPlanning() then
+    if not leg and route.avoidKey ~= avoidKey and not GPS:IsPlanning() then
         route.avoidKey = avoidKey
         Reroute(route)
         return
@@ -1658,7 +1723,7 @@ local function Tick()
     -- A zone is reached when you are in it, wherever its map's middle is;
     -- a flight path to learn on the way there still comes first, and so
     -- does a lift up (Thunder Bluff's map reaches its lifts' feet).
-    if route.dest and route.dest.zone and not INSTANCE_CATEGORIES[route.dest.category] and OnMap(route.dest.mapID)
+    if not leg and route.dest and route.dest.zone and not INSTANCE_CATEGORIES[route.dest.category] and OnMap(route.dest.mapID)
         and not GPS.StepAhead(route, "learn") and not GPS.StepAhead(route, "elevator") then
         Arrive(route)
         return
@@ -1672,7 +1737,7 @@ local function Tick()
     local ci, px, py = PlayerWorldPos()
     if not ci then return end
     -- Backtracked or wandered off: the route starts over from here.
-    if not planned and not (UnitOnTaxi and UnitOnTaxi("player")) and OffRoute(route, ci, px, py) then
+    if not planned and not leg and not (UnitOnTaxi and UnitOnTaxi("player")) and OffRoute(route, ci, px, py) then
         offRoute.ticks = offRoute.ticks + 1
         local now = GetTime()
         if offRoute.ticks >= OFF_ROUTE_TICKS and now - offRoute.at >= REROUTE_EVERY then

@@ -16,9 +16,13 @@ local function Load()
     local src = f:read("*a")
     f:close()
     local chunk = Cut(src, "-- A ghost's corpse as a world point", "-- The start as a world point")
-        .. Cut(src, "-- The steps changed under the route", "GPS.LeadToCorpse, GPS.Risen = LeadToCorpse, Risen")
-    local state = { ghost = false, px = 0.5, py = 0.5, corpse = { 0.3, 0.4 }, char = {} }
-    local GPS = {}
+        .. Cut(src, "-- The steps changed under the route", "-- The route moves on to step target")
+    local state = { ghost = false, px = 0.5, py = 0.5, corpse = { 0.3, 0.4 }, char = {}, plans = 0 }
+    -- The planner: busy while state.planning; a plan asked keeps its answer's handler.
+    local GPS = {
+        IsPlanning = function() return state.planning end,
+        Plan = function(_, _, _, done) state.plans, state.done = state.plans + 1, done end,
+    }
     local env = setmetatable({
         GPS = GPS, L = { GPS_STEP_CORPSE = "Return to your corpse", GPS_STEP_SPIRIT_HEALER_FMT = "Talk to %s to come back to life" },
         -- The catalog's Spirit Healer nearest the ghost, as SpotOfID gives it (on map 10).
@@ -217,7 +221,7 @@ function tests.theDeathIsNoted_andForgottenOnceRisen()
     H.assertTrue(src:find('loginFrame:RegisterEvent("PLAYER_DEAD")', 1, true) ~= nil, "heard")
     H.assertTrue(src:find('if event == "PLAYER_DEAD" then\n        GPS.NoteDeath(true)', 1, true) ~= nil, "kept as it happens")
     H.assertTrue(src:find('if not UnitIsDeadOrGhost("player") then GPS.NoteDeath(false) end', 1, true) ~= nil, "forgotten once risen")
-    H.assertTrue(src:find("if cc then cc.deathAt = dead and GPS.PlayerStart() or nil end", 1, true) ~= nil,
+    H.assertTrue(src:find("if cc then cc.deathAt = dead and GPS.PlayerHere() or nil end", 1, true) ~= nil,
         "per character, so a reload as a ghost keeps it")
 end
 
@@ -229,6 +233,95 @@ function tests.aGhostWithNoCorpseLeg_isNotFrozen()
     f:close()
     H.assertTrue(src:find("if ghost ~= (step.corpse == true) then GhostOrRisen() return end", 1, true) == nil, "the old early return")
     H.assertTrue(src:find("if not (ghost and now and not now.corpse) then return end", 1, true) ~= nil, "on as for the living")
+end
+
+
+-- The body at the foot of Undercity's south lift, the ghost at the graveyard
+-- above (Forever, 2026-12-04, /efd gpscorpse: corpse at Undercity 65.7, 53.3,
+-- the leg one walk from 1887, 237): on foot alone the way went round by the
+-- sewers. The leg planned as any route rides the lift down; once risen,
+-- every step of it goes.
+local function LiftLeg()
+    return {
+        { kind = "travel", text = "Go to the elevator to Undercity", go = { ci = 1, wx = 1553, wy = 241 } },
+        { kind = "elevator", text = "Take the elevator down", go = { ci = 1, wx = 1553, wy = 241 }, arrive = { ci = 1, wx = 1534, wy = 241 } },
+        { kind = "travel", text = "Walk to Return to your corpse", go = { ci = 1, wx = 1537, wy = 243 } },
+    }
+end
+
+function tests.aBodyAtALiftsFoot_isReachedByTheLift_andTheLegGoesOnceRisen()
+    local GPS, LeadToCorpse, Risen, state = Load()
+    state.ghost = true
+    state.route = { active = 1, steps = { Walk("Walk to Alchemy Trainer (inside)") } }
+    LeadToCorpse()
+    local walk = state.route.steps[1]
+    H.assertTrue(walk.corpse and GPS.LegToPlan(state.route) == walk, "a plain walk at once")
+    H.assertEq(state.plans, 1, "its way asked of the planner at once")
+    state.done(LiftLeg())
+    local s = state.route.steps
+    H.assertEq(#s, 4)
+    H.assertEq(s[2].kind, "elevator", "the lift down")
+    H.assertTrue(s[1].corpse and s[2].corpse and s[3].corpse, "every step of it the corpse's")
+    H.assertEq(s[3].text, "Return to your corpse", "its last says where it goes")
+    H.assertEq(s[4].text, "Walk to Alchemy Trainer (inside)", "the route after it as it was")
+    state.route.active, state.ghost = 2, false
+    Risen()
+    H.assertEq(#state.route.steps, 1, "risen: the whole leg gone")
+    H.assertEq(state.route.active, 1, "on the step after it")
+    H.assertEq(state.route.steps[1].text, "Walk to Alchemy Trainer (inside)")
+end
+
+function tests.aPlannedWayWithNoLift_leavesThePlainWalk()
+    local GPS, LeadToCorpse, _, state = Load()
+    state.ghost = true
+    state.route = { active = 1, steps = { Walk("Walk on") } }
+    LeadToCorpse()
+    local leg = LiftLeg()
+    leg[2] = { kind = "travel", text = "Walk", go = { ci = 1, wx = 1534, wy = 241 } }
+    H.assertFalse(GPS.TakeCorpseLeg(state.route, leg), "walks only: the plain walk is the same")
+    H.assertEq(#state.route.steps, 2)
+    GPS.PlanCorpseLeg(state.route)
+    H.assertEq(state.plans, 1, "not planned again this load")
+    leg = LiftLeg()
+    leg[2].kind = "taxi"
+    H.assertFalse(GPS.TakeCorpseLeg(state.route, leg), "a flight is no ghost's")
+end
+
+-- Relogged as a ghost (Forever, 2026-12-04): the corpse walk was kept from
+-- the load before, made before its way was planned, and never planned; the
+-- arrow led by the plain walk. Each load plans it once, when the planner
+-- is free; a leg already planned in is not planned again.
+function tests.aCorpseWalkKeptFromTheLoadBefore_isPlannedOnceThisLoad()
+    local GPS, _, _, state = Load()
+    state.ghost = true
+    local kept = { kind = "travel", corpse = true, text = "Return to your corpse", go = { m = 1420, x = 0.62, y = 0.76, ci = 1, wx = 1537, wy = 243 } }
+    state.route = { active = 3, steps = { Walk("Go to the elevator"), Walk("Take the elevator down"), kept, Walk("Walk to Alchemy Trainer (inside)") } }
+    state.planning = true
+    GPS.PlanCorpseLeg(state.route)
+    H.assertEq(state.plans, 0, "the planner busy: asked later")
+    state.planning = false
+    GPS.PlanCorpseLeg(state.route)
+    H.assertEq(state.plans, 1, "asked once the planner is free")
+    GPS.PlanCorpseLeg(state.route)
+    H.assertEq(state.plans, 1, "once a load")
+    state.done(LiftLeg())
+    H.assertEq(#state.route.steps, 6, "its lift planned in")
+    H.assertEq(state.route.steps[4].kind, "elevator")
+    H.assertEq(GPS.LegToPlan(state.route), nil, "a leg with its lift: nothing to plan")
+end
+
+function tests.aGhostOnTheLeg_movesThroughItsLift_withoutPlanningAgain()
+    local f = assert(io.open(H.Path("GPS.lua"), "rb"))
+    local src = f:read("*a"):gsub("\r\n", "\n")
+    f:close()
+    H.assertTrue(src:find("if not (nxt and nxt.corpse) then return end\n        leg = true", 1, true) ~= nil, "a step of the leg before its last: on")
+    H.assertTrue(src:find("elseif ghost then\n        GPS.PlanCorpseLeg(route)", 1, true) ~= nil, "a ghost's walk to its body planned from the ticker")
+    for _, gate in ipairs({ "if not leg and (route.replan or GPS.replanAsked)", "if not leg and route.avoidKey ~= avoidKey",
+                            "if not planned and not leg and not (UnitOnTaxi" }) do
+        H.assertTrue(src:find(gate, 1, true) ~= nil, gate)
+    end
+    H.assertTrue(src:find("GPS:Plan(nil, function() return GPS:BuildRoute(dest, nil, avoid, true, nil, here, math.huge) end", 1, true) ~= nil,
+        "planned from where the ghost stands, any drop")
 end
 
 local pass, fail, failures = H.runSuite("GPSCorpse", tests)

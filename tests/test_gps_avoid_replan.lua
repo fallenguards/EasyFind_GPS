@@ -74,7 +74,7 @@ function tests.flippedWhileARouteIsStillBeingFound_plansAgainOnceItIs()
     H.assertTrue(w.GPS.replanAsked, "asked for once it is found")
     local src = Source()
     local tick = assert(src:find("local function Tick()", 1, true))
-    H.assertTrue(src:find("if (route.replan or GPS.replanAsked) and not GPS:IsPlanning() then", tick, true) ~= nil,
+    H.assertTrue(src:find("if not leg and (route.replan or GPS.replanAsked) and not GPS:IsPlanning() then", tick, true) ~= nil,
         "the ticker plans it again")
 end
 
@@ -138,7 +138,7 @@ function tests.plannedUnderOtherSwitches_theTickerPlansItAgainOnce()
     local tick = assert(src:find("local function Tick()", 1, true))
     local s = assert(src:find("local avoidKey = GPS.AvoidKey(route.wayAvoid)", tick, true), "the ticker reads the word")
     local block = src:sub(s, (src:find("\n    end\n", s, true)))
-    H.assertTrue(block:find("if route.avoidKey ~= avoidKey and not GPS:IsPlanning() then", 1, true) ~= nil)
+    H.assertTrue(block:find("if not leg and route.avoidKey ~= avoidKey and not GPS:IsPlanning() then", 1, true) ~= nil)
     local kept, asked = block:find("route.avoidKey = avoidKey", 1, true), block:find("Reroute(route)", 1, true)
     H.assertTrue(kept ~= nil and asked ~= nil and kept < asked, "the word is kept before the plan is asked")
     -- A route saved before routes kept the word has none: planned again at login.
