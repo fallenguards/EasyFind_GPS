@@ -19,6 +19,7 @@ local TILE = 1600 / 3
 local ORIGIN = 32 * TILE
 local TILES_KEPT = 32              -- decoded tiles held at once, under 0.1 MB each
 local SNAP_CELLS = 6               -- a point off the grid takes a floor this many cells away
+local NAMED_CELLS = 2              -- the sub-zone's named floor this near beats one of no known level
 local REACH_KEPT = 256             -- end points whose tile search is kept
 local LANDMARKS_USED = 3           -- of the data's landmarks, the most telling for a walk
 local WALKS_KEPT = 512             -- walk costs kept
@@ -608,8 +609,13 @@ local function Locate(w, x, y, indoors, snap)
     fr, fc = fr - r0 - 0.5, fc - c0 - 0.5
     local want = Floors and Floors.Want(w.ci, x, y)
     if want and want.inside then indoors = true end
+    -- A floor of no known level here gives way to the one the sub-zone
+    -- names a cell or two off (the edge of Undercity's lift room, only
+    -- its canals under the cell: the walk went along them, 2026-12-04).
+    local named = want ~= nil and want.sub ~= nil
+    local keep, keepScore, keepNamed
     for ring = 0, snap or SNAP_CELLS do
-        local best, bestScore
+        local best, bestScore, bestNamed
         for r = r0 - ring, r0 + ring do
             for c = c0 - ring, c0 + ring do
                 if (mabs(r - r0) == ring or mabs(c - c0) == ring) and r >= 0 and c >= 0 and r < N and c < N then
@@ -627,15 +633,18 @@ local function Locate(w, x, y, indoors, snap)
                                 score = score + split.top - (g - first) + (side > 0 and 0.5 or side < 0 and -0.5 or 0)
                             end
                         end
-                        if want then score = score + Floors.Score(w.ci, key, cc, g - first, want) end
-                        if not bestScore or score > bestScore then best, bestScore = g, score end
+                        local byWant, onLevel = 0, false
+                        if want then byWant, onLevel = Floors.Score(w.ci, key, cc, g - first, want) end
+                        score = score + byWant
+                        if not bestScore or score > bestScore then best, bestScore, bestNamed = g, score, onLevel end
                     end
                 end
             end
         end
-        if best then return t, best end
+        if best and (not keepScore or bestScore > keepScore) then keep, keepScore, keepNamed = best, bestScore, bestNamed end
+        if keep and (not named or keepNamed or ring >= NAMED_CELLS) then return t, keep end
     end
-    return t, nil
+    return t, keep
 end
 
 -- Searching -------------------------------------------------------------------

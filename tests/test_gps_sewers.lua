@@ -191,5 +191,31 @@ function tests.noDropFromTheRuins_throughTheRoof_intoTheCanals()
     H.assertTrue(into ~= "Canals" or #(jumps or {}) == 0, "not into the canals off the Ruins")
 end
 
+
+-- Routed from the west edge of the south lift's room (Forever, 2026-12-04,
+-- Undercity 65.5, 55.0, the sub-zone the Trade Quarter): the grid's cell
+-- there holds only the canals 21 yards under the room, and the walk went
+-- along them from below him, through the wall as he saw it. The floor his
+-- sub-zone names a cell over wins: up into the city's middle and down.
+function tests.fromTheLiftRoomsEdge_theWalkSetsOutOnHisFloor()
+    local env = H.newEnv()
+    local ns = H.newNs(env)
+    env.EasyFind._ns = ns
+    ns.Caps = { forever = true }
+    env.C_EncodingUtil = { DecodeBase64 = Inflate.DecodeBase64, DecompressString = function(s) return Inflate.Raw(s) end }
+    env.GetSubZoneText = function() return "Trade Quarter" end
+    env.GetZoneText = function() return "Undercity" end
+    env.GetLocale = function() return "enUS" end
+    for _, f in ipairs({ "Walk_EasternKingdoms.lua", "Floors_Forever.lua", "Floors.lua", "Nav.lua" }) do H.loadModule(f, env, ns) end
+    local HERE = { 1525.89, 244.80 }
+    ns.GPS = { PlayerWorldPos = function() return 0, HERE[1], HERE[2] end }
+    local pts, _, _, _, levels = ns.GPSNav.Path(0, HERE[1], HERE[2], 1408.49, 414.87)
+    H.assertTrue(pts ~= nil, "a way to the Alchemy Trainer")
+    H.assertEq(levels and levels[1] and levels[1].en, "Trade Quarter", "set out on the Trade Quarter's floor")
+    local len = 0
+    for v = 2, #pts / 2 do len = len + math.sqrt((pts[2 * v - 1] - pts[2 * v - 3]) ^ 2 + (pts[2 * v] - pts[2 * v - 2]) ^ 2) end
+    H.assertTrue(len > 450, "by the middle and down, not straight along the canals: " .. math.floor(len) .. " yd")
+end
+
 local pass, fail, failures = H.runSuite("GPSSewers", tests)
 return { pass = pass, fail = fail, failures = failures }

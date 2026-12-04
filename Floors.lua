@@ -299,12 +299,14 @@ end
 
 -- Locate's score for the rank-th floor of a cell under want: higher for
 -- the wanted name, else the wanted height; 0 where the cell does not stack.
+-- Second: true for a floor known on the wanted level.
 function Floors.Score(ci, key, cell, rank, w)
     local flat, at = Cell(ci, key, cell)
-    if not (flat and rank < flat[at]) then return 0 end
+    if not (flat and rank < flat[at]) then return 0, false end
     local h, k = flat[at + 1 + 2 * rank], flat[at + 2 + 2 * rank]
-    if w.sub and Named(w.city, k, w.sub, w.zone) then return NAME_WEIGHT end
-    return w.z and -mabs(h - w.z) * Z_WEIGHT or 0
+    if w.sub and Named(w.city, k, w.sub, w.zone) then return NAME_WEIGHT, true end
+    if not w.z then return 0, false end
+    return -mabs(h - w.z) * Z_WEIGHT, mabs(h - w.z) <= LEVEL_YARDS
 end
 
 -- True unless a floor of a stacked cell lies at another level than want.
