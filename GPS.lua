@@ -1265,6 +1265,24 @@ local function OffRoute(route, ci, px, py)
     return true
 end
 
+-- A route planned over two hours ago is noise from another day, unless
+-- the player stands on its way still (a corpse run of hours, dropped at a
+-- relog: its window still listed it, no arrow, 2026-12-04).
+function GPS.DropOldRoute()
+    local route = GPS.oldRoute
+    GPS.oldRoute = nil
+    if not route or Route() ~= route then return end
+    local i = route.active or 1
+    local step = route.steps and route.steps[i]
+    local ci, px, py = PlayerWorldPos()
+    if step and ci then
+        local fci, fx, fy = PointWorld(step.from or (i > 1 and route.steps[i - 1].arrive) or route.from)
+        local tci, tx, ty = PointWorld(step.go or step.arrive)
+        if fci == ci and tci == ci and ToSegment(px, py, fx, fy, tx, ty) <= OFF_ROUTE_YARDS then return end
+    end
+    GPS:Clear({ stay = true })
+end
+
 -- A walk on to another walk is done once its spot is passed: within
 -- PASS_YARDS of it and nearer the next step's spot than it is, a corner
 -- cut past it. The walk on is found from there and joins ahead, never
@@ -7753,6 +7771,7 @@ loginFrame:SetScript("OnEvent", function(self, event, unit, _, spellID)
         return
     end
     if event == "PLAYER_ENTERING_WORLD" then
+        Utils.SafeAfter(1, GPS.DropOldRoute)
         Utils.SafeAfter(1, GhostOrRisen)
         if hearthCastAt and GetTime() - hearthCastAt < 90 then
             hearthCastAt = nil
@@ -7773,17 +7792,18 @@ loginFrame:SetScript("OnEvent", function(self, event, unit, _, spellID)
     if db then db.gpsRoute, db.gpsPopoutOpen = nil, nil end
     if db and db.gpsArrowText then GPS.MigrateArrowText(db) end
     local c = CharDB()
+    -- A route arrived at is done, gone before the window shows it.
+    local route = Route()
+    if route and route.arrived then
+        if c then c.route = nil end
+        route = nil
+    end
     -- Open as it was left; nil while snapped in is a save from before
     -- closing it was remembered.
     if c and (c.popoutOpen or (c.popoutOpen == nil and db and db.gpsDocked)) then GPS:OpenWindow(true) end
-    local route = Route()
     if not route then return end
-    -- A route is for the trip in progress; one left from another day is
-    -- noise, not directions.
-    if route.arrived or (time() - (route.t or 0)) > ROUTE_MAX_AGE then
-        if c then c.route = nil end
-        return
-    end
+    -- One planned long ago is weighed once the player is in the world.
+    if (time() - (route.t or 0)) > ROUTE_MAX_AGE then GPS.oldRoute = route end
     route.replan = GPS.LiftsChanged(route) or nil
     StartTicker()
     -- The arrow, beacon and minimap line start for it now: the plan below
