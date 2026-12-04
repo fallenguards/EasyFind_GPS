@@ -454,12 +454,13 @@ local function SplitWalks(steps, dest, origin)
     return steps
 end
 
--- A ghost's corpse as a world point, on the ghost's map or one above it.
+-- A ghost's corpse as a world point, on the ghost's map or one above it;
+-- where the player died when the game places it on none (a body on a lift).
 local function CorpsePoint()
     local get = C_DeathInfo and C_DeathInfo.GetCorpseMapPosition
     local mapID = get and C_Map.GetBestMapForUnit("player")
     for _ = 1, 4 do
-        if not mapID then return nil end
+        if not mapID then break end
         local pos = get(mapID)
         local x, y
         if pos and pos.GetXY then x, y = pos:GetXY() elseif pos then x, y = pos.x, pos.y end
@@ -470,7 +471,8 @@ local function CorpsePoint()
         local info = C_Map.GetMapInfo(mapID)
         mapID = info and info.parentMapID
     end
-    return nil
+    local cc = CharDB()
+    return cc and cc.deathAt or nil
 end
 
 -- Where a plan starts with no start picked: where the player stands, or a
@@ -1571,6 +1573,13 @@ local function GhostOrRisen()
 end
 GPS.LeadToCorpse, GPS.Risen = LeadToCorpse, Risen   -- dev tools
 
+-- Where the player died, kept per character till risen: the corpse's spot
+-- when the game gives none (on Undercity's lift, 2026-12-04).
+function GPS.NoteDeath(dead)
+    local cc = CharDB()
+    if cc then cc.deathAt = dead and GPS.PlayerStart() or nil end
+end
+
 -- The route moves on to step target ("arrive": its end), unless a stop
 -- that holds comes first (a guide's): it never goes past one on its own;
 -- the next trip comes from whoever sent this one. A field: 200 locals.
@@ -1616,8 +1625,15 @@ local function Tick()
     -- risen player still carrying one: put right here, every second. A
     -- ghost on its way to its corpse: nothing else counts until it rises.
     local ghost = UnitIsGhost("player") == true
-    if ghost ~= (step.corpse == true) then GhostOrRisen() return end
-    if ghost then return end
+    if ghost ~= (step.corpse == true) then
+        GhostOrRisen()
+        -- A ghost the corpse leg could not be given: on as for the living
+        -- (frozen, its walk was drawn from the graveyard through the sewers).
+        local now = route.steps[route.active or 1]
+        if not (ghost and now and not now.corpse) then return end
+    elseif ghost then
+        return
+    end
     -- Kept from before its lift's doors changed, or a switch flipped while
     -- a route was being found: planned again from here.
     if (route.replan or GPS.replanAsked) and not GPS:IsPlanning() then
@@ -7626,6 +7642,7 @@ loginFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
 loginFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 loginFrame:RegisterEvent("PLAYER_ALIVE")
 loginFrame:RegisterEvent("PLAYER_UNGHOST")
+loginFrame:RegisterEvent("PLAYER_DEAD")
 loginFrame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 loginFrame:SetScript("OnEvent", function(self, event, unit, _, spellID)
     if event == "PLAYER_REGEN_ENABLED" then
@@ -7661,7 +7678,12 @@ loginFrame:SetScript("OnEvent", function(self, event, unit, _, spellID)
         return
     end
     -- Released to a graveyard, risen, or back in the world as either.
+    if event == "PLAYER_DEAD" then
+        GPS.NoteDeath(true)
+        return
+    end
     if event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
+        if not UnitIsDeadOrGhost("player") then GPS.NoteDeath(false) end
         GhostOrRisen()
         return
     end

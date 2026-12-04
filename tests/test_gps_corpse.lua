@@ -17,13 +17,14 @@ local function Load()
     f:close()
     local chunk = Cut(src, "-- A ghost's corpse as a world point", "-- The start as a world point")
         .. Cut(src, "-- The steps changed under the route", "GPS.LeadToCorpse, GPS.Risen = LeadToCorpse, Risen")
-    local state = { ghost = false, px = 0.5, py = 0.5, corpse = { 0.3, 0.4 } }
+    local state = { ghost = false, px = 0.5, py = 0.5, corpse = { 0.3, 0.4 }, char = {} }
     local GPS = {}
     local env = setmetatable({
         GPS = GPS, L = { GPS_STEP_CORPSE = "Return to your corpse", GPS_STEP_SPIRIT_HEALER_FMT = "Talk to %s to come back to life" },
         -- The catalog's Spirit Healer nearest the ghost, as SpotOfID gives it (on map 10).
         ns = { Npcs = { SpotOfID = function(id) state.askedID = id return state.healer end } },
         UnitIsGhost = function() return state.ghost end,
+        CharDB = function() return state.char end,
         WorldPos = function(_, x, y) return 1, x * 1000, y * 1000 end,
         PlayerWorldPos = function() return 1, state.px * 1000, state.py * 1000 end,
         C_Map = {
@@ -183,6 +184,51 @@ function tests.deathSkip_switchedWhileAGhost_swapsTheWay()
     GPS.SetDeathSkip(false)
     H.assertEq(#state.route.steps, 3)
     H.assertNil(state.route.steps[2].spirit, "the corpse again")
+end
+
+
+-- A body on Undercity's lift (Forever, 2026-12-04: "my body died on the lift
+-- and the gps is going completely haywire. it cant even return me to my
+-- corpse"): the game placed the corpse on no map, so no corpse leg was made
+-- and the ghost's route froze on the walk after the lift, drawn from the
+-- graveyard through the sewers. The spot where the player died stands in.
+function tests.aCorpseTheGamePlacesNowhere_isWhereThePlayerDied()
+    local GPS, LeadToCorpse, _, state = Load()
+    state.ghost, state.corpse = true, nil
+    state.char.deathAt = { m = 10, x = 0.2, y = 0.25, ci = 1, wx = 200, wy = 250 }
+    local p = GPS.PlayerStart()
+    H.assertEq(p.wx, 200, "a ghost's plan starts where it died")
+    H.assertEq(p.wy, 250)
+    state.route = { active = 1, steps = { Walk("Walk to Alchemy Trainer") } }
+    LeadToCorpse()
+    local step = state.route.steps[1]
+    H.assertTrue(step.corpse, "led back to the body first")
+    H.assertEq(step.go.wx, 200, "where it died")
+    state.char.deathAt = nil
+    state.route = { active = 1, steps = { Walk("Walk on") } }
+    LeadToCorpse()
+    H.assertFalse(state.route.steps[1].corpse == true, "nothing known at all: no leg made up")
+end
+
+function tests.theDeathIsNoted_andForgottenOnceRisen()
+    local f = assert(io.open(H.Path("GPS.lua"), "rb"))
+    local src = f:read("*a"):gsub("\r\n", "\n")
+    f:close()
+    H.assertTrue(src:find('loginFrame:RegisterEvent("PLAYER_DEAD")', 1, true) ~= nil, "heard")
+    H.assertTrue(src:find('if event == "PLAYER_DEAD" then\n        GPS.NoteDeath(true)', 1, true) ~= nil, "kept as it happens")
+    H.assertTrue(src:find('if not UnitIsDeadOrGhost("player") then GPS.NoteDeath(false) end', 1, true) ~= nil, "forgotten once risen")
+    H.assertTrue(src:find("if cc then cc.deathAt = dead and GPS.PlayerStart() or nil end", 1, true) ~= nil,
+        "per character, so a reload as a ghost keeps it")
+end
+
+-- A ghost the corpse leg could not be given goes on as the living do (the
+-- route planned again when off it), never frozen on the step it was on.
+function tests.aGhostWithNoCorpseLeg_isNotFrozen()
+    local f = assert(io.open(H.Path("GPS.lua"), "rb"))
+    local src = f:read("*a"):gsub("\r\n", "\n")
+    f:close()
+    H.assertTrue(src:find("if ghost ~= (step.corpse == true) then GhostOrRisen() return end", 1, true) == nil, "the old early return")
+    H.assertTrue(src:find("if not (ghost and now and not now.corpse) then return end", 1, true) ~= nil, "on as for the living")
 end
 
 local pass, fail, failures = H.runSuite("GPSCorpse", tests)
