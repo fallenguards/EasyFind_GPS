@@ -150,7 +150,8 @@ local function World(ci)
     local data = ns.GPSNavData and ns.GPSNavData[ci]
     if not data then return nil end
     w = { ci = ci, data = data, N = data.cells, cell = data.cell, tiles = {}, order = {}, costs = {},
-          reach = {}, reachN = 0, walks = {}, walksN = 0, marks = {}, marksN = 0, danger = {}, shelf = {} }
+          reach = {}, reachN = 0, walks = {}, walksN = 0, marks = {}, marksN = 0, danger = {}, shelf = {},
+          roofDrop = {} }
     worlds[ci] = w
     return w
 end
@@ -250,7 +251,7 @@ local function DecodeTile(w, key)
     -- drops to, each with its height in yards and the cells out it lands
     -- after it; dropIn[o] the floors that drop onto o the same way. nil in
     -- a tile without one.
-    local drop, dropIn, split
+    local drop, dropIn, split, roofDrop
     local at = NN + f + mfloor((NN + 7) / 8) + 1
     if at <= #raw then
         local u, i, more = Reader(raw, at)
@@ -258,16 +259,23 @@ local function DecodeTile(w, key)
         if n > 0 then
             drop, dropIn = {}, {}
             local step = { [0] = -1, [1] = N, [2] = 1, [3] = -N }   -- east, north, west, south
+            local safe = w.data.safe or 0
             for _ = 1, n do
                 local from, d, k, h = u(), u(), u(), u() / 2
                 local reach = mfloor(d / 4) + 1           -- + 4 a cell past the next
                 local o = U16(cf, U16(fc, from) + step[d % 4] * reach + 1) + k - 1
-                local list = drop[from] or {}
-                drop[from] = list
-                list[#list + 1], list[#list + 2], list[#list + 3] = o, h, reach
-                local into = dropIn[o] or {}
-                dropIn[o] = into
-                into[#into + 1], into[#into + 2], into[#into + 3] = from, h, reach
+                -- A high fall from open sky onto a roofed floor goes through
+                -- the roof (the Ruins of Lordaeron into Undercity's canals).
+                if h > safe and sbyte(raw, NN + o) % 4 >= 2 and sbyte(raw, NN + from) % 4 < 2 then
+                    roofDrop = true
+                else
+                    local list = drop[from] or {}
+                    drop[from] = list
+                    list[#list + 1], list[#list + 2], list[#list + 3] = o, h, reach
+                    local into = dropIn[o] or {}
+                    dropIn[o] = into
+                    into[#into + 1], into[#into + 2], into[#into + 3] = from, h, reach
+                end
             end
         end
         -- Cells a wall splits: split[cell] the parting west and north (in
@@ -293,6 +301,7 @@ local function DecodeTile(w, key)
         end
     end
     local tx, ty = mfloor(key / 64), key % 64
+    w.roofDrop[key] = roofDrop or false
     return { key = key, tx = tx, ty = ty, N = N, NN = NN, nf = f, cf = cf, fc = fc,
              fb = tconcat(fbParts), fl = raw:sub(NN + 1, NN + f), sx = ORIGIN - ty * TILE - TILE, sy = ORIGIN - tx * TILE - TILE,
              drop = drop, dropIn = dropIn, split = split }
@@ -1019,6 +1028,16 @@ local function TileCosts(w, key)
         elseif (data.survive or 0) > 0 and limit >= data.survive then
             level = data.hurt and data.hurt[key]
         end
+    end
+    -- A fall the tile no longer has (through a roof): its own costs, which
+    -- never held one so high.
+    if level then
+        local roof = w.roofDrop[key]
+        if roof == nil then
+            Tile(w, key)
+            roof = w.roofDrop[key]
+        end
+        if roof then level = nil end
     end
     local ordered = oneway or level ~= nil
     local cost, time, made = {}, {}, 0

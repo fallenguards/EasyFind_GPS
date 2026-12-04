@@ -168,5 +168,28 @@ function tests.theWalkToTheSewersMouth_searchedAgainEndsInTheTunnel()
     H.assertTrue(again and math.abs(again.len - tunnel.len) < 15, "from the mouth on: the tunnel again, " .. tostring(again and again.len))
 end
 
+
+-- A ghost's walk from the graveyard north of the Ruins to a body at the
+-- south lift's foot (Forever, 2026-12-04: "it cant even return me to my
+-- corpse") took a 125 yard drop from the Ruins' open ground down into the
+-- canals, through the city's roof. No drop lands from open sky on a roofed
+-- floor; the way down is the lift.
+function tests.noDropFromTheRuins_throughTheRoof_intoTheCanals()
+    local ns = Load()
+    local Nav = ns.GPSNav
+    local was = Nav.DropLimit()
+    Nav.SetDropLimit(math.huge)
+    local pts, _, _, jumps, levels = Nav.Path(0, 1887, 237, 1536.8, 242.9)
+    Nav.SetDropLimit(was)
+    -- The tile's costs for any drop still held that fall: a ghost then
+    -- found no way at all (the arrow pointed straight at the body).
+    H.assertTrue(pts ~= nil, "a ghost still finds its way")
+    for _, j in ipairs(jumps or {}) do
+        H.assertTrue((j.h or 0) < 100, "no fall of " .. tostring(j.h) .. " yards on the way")
+    end
+    local into = levels and levels[1] and levels[1].en
+    H.assertTrue(into ~= "Canals" or #(jumps or {}) == 0, "not into the canals off the Ruins")
+end
+
 local pass, fail, failures = H.runSuite("GPSSewers", tests)
 return { pass = pass, fail = fail, failures = failures }
