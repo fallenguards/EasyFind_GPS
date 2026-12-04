@@ -1088,10 +1088,15 @@ if ns.ApplyUITheme then ns.Utils.PostHook(ns, "ApplyUITheme", Preview.ColorsChan
 -- the walked part grows: looked at while the map is open, drawn on change.
 local driver = CreateFrame("Frame")
 Preview._driver = driver   -- dev tools
+-- A zoom is drawn the next frame: marks sized for the zoom before showed
+-- many times too large for a tick under a map addon's jumps (2026-12-04).
+local tickScale
 local function Tick(_, dt)
     since = since + dt
-    if since < 0.1 then return end
-    since = 0
+    local sc = WorldMapFrame.ScrollContainer
+    local scale = sc and sc.GetCanvasScale and sc:GetCanvasScale()
+    if since < 0.1 and scale == tickScale then return end
+    since, tickScale = 0, scale
     gameCheck = gameCheck + 1
     Draw()
 end
