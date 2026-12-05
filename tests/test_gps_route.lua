@@ -413,16 +413,43 @@ function tests.classic_groundPace()
     H.assertTrue(math.abs(total - 1000 * 1.2 / 7) < 0.5, "on foot, no mounting, 1.2 yards walked per yard: " .. tostring(total))
 end
 
--- A teleport landing a short ride from the start is never offered, even
--- when it lands a little nearer the goal.
-function tests.teleport_notTakenWhenItLandsNearby()
+-- A teleport is taken whenever it is faster, however near it lands (a mage
+-- across Undercity from its trainer, 2026-12-05); never when riding is.
+local function NearbyTeleport(goalX)
     local _, _, Route = fresh()
     local d = data()
     d.edges, d.legs = {}, {}
-    d.abilities = { { id = 8690, n = "Hearthstone", item = 6948, cd = 1800, cast = 10, to = P(1, 0.15, 0.1) } }
-    local steps = build(Route, P(1, 0.1, 0.1), { name = "Down the road", mapID = 1, x = 0.4, y = 0.1 },
+    d.abilities = { { id = 3563, n = "Teleport: Undercity", cd = 0, cast = 10, to = P(1, 0.15, 0.1) } }
+    local steps = build(Route, P(1, 0.1, 0.1), { name = "The trainer", mapID = 1, x = goalX, y = 0.1 },
         { data = d, owns = function() return true end })
-    for i = 1, #steps do H.assertTrue(steps[i].kind ~= "teleport", "a hearth 500 yd away is not a trip") end
+    return steps[1].kind
+end
+
+function tests.teleport_takenWhenFaster_howeverNearItLands()
+    H.assertEq(NearbyTeleport(0.16), "teleport", "500 yd away and 100 yd from the goal: 30 s against 62 s riding")
+end
+
+function tests.teleport_notTakenWhenRidingIsFaster()
+    H.assertTrue(NearbyTeleport(0.12) ~= "teleport", "the goal 200 yd off: riding there beats any cast")
+end
+
+-- A mage's teleport takes a Rune of Teleportation: with none in the bags it
+-- is offered only where the game casts it without (Reagent Economy).
+local function MageOwns(runes, usable)
+    local _, _, Route = fresh(function(env)
+        env.IsPlayerSpell = function() return true end
+        env.C_Item = { GetItemCount = function(id) return id == 17031 and runes or 0 end }
+        env.C_Spell = { IsSpellUsable = function() return usable end }
+        env.issecretvalue = function(v) return v == "secret" end
+    end)
+    return Route.Owns({ id = 3563, n = "Teleport: Undercity", class = "MAGE", to = P(1, 0.15, 0.1) })
+end
+
+function tests.mageTeleport_needsARuneOrTheGameCastingItWithout()
+    H.assertEq(MageOwns(3, false), true, "runes in the bags")
+    H.assertEq(MageOwns(0, false), false, "no rune and the game says it cannot cast")
+    H.assertEq(MageOwns(0, true), true, "no rune, cast without one (Reagent Economy)")
+    H.assertEq(MageOwns(0, "secret"), true, "an answer the game keeps secret is not a refusal")
 end
 
 -- An island is not walked to: the route takes the boat even when the

@@ -23,7 +23,9 @@ local MOUNT_UP = 2          -- seconds to get on a mount
 local RUN = 7               -- the game's run, yards a second
 local BOARD_TAXI = 4        -- seconds at the flight master
 local ABILITY_WAIT_MAX = 600 -- a cooldown longer than this is not worth waiting for
-local TELEPORT_MIN_YARDS = 1000 -- a teleport landing closer than this to the start is no trip
+local TELEPORT_FIND = 8     -- seconds to find a teleport on the bars and load in
+local TELEPORT_GUESS = 20   -- a landing guessed at the zone's middle
+local RUNE = 17031          -- Rune of Teleportation
 local HOSTILE_SECONDS = 1800 -- the other faction's boat or zeppelin: a last resort, never banned
 local AVOID_SECONDS = 3600  -- a way the player chose to avoid: taken only when nothing else gets there
 -- Which avoid setting each way of travel answers to. A teleport is the
@@ -314,9 +316,6 @@ local function BuildGraph(ctx)
         else
             dest = a.to and Resolve(a.to)
         end
-        -- A landing a short ride from here is never worth a cast: the
-        -- step would count as done before it was taken.
-        if dest and dest.ci == ctx.start.ci and Dist(dest, ctx.start) < TELEPORT_MIN_YARDS then dest = nil end
         if dest and (not a.class or a.class == ctx.class) and (not a.faction or a.faction == ctx.faction)
             and (not a.race or a.race == ctx.race) and ctx.meets(a.req) and ctx.owns(a) then
             local wait = ctx.cooldown and ctx.cooldown(a) or 0
@@ -329,7 +328,7 @@ local function BuildGraph(ctx)
                     if ok and info and info.castTime and info.castTime > 0 then cast = info.castTime / 1000 end
                 end
                 local ti = AddNode(dest, "teleportTo", { ability = a })
-                tinsert(teleports, { to = ti, sec = wait + cast + 8 + ((a.guess or a.approx) and 20 or 0),
+                tinsert(teleports, { to = ti, sec = wait + cast + TELEPORT_FIND + (a.guess and TELEPORT_GUESS or 0),
                                      pen = Avoided(a.bind and "hearth" or "teleports"), ability = a })
             end
         end
@@ -1619,8 +1618,19 @@ local function Owns(a)
     end
     -- A spell this character can cast now: IsPlayerSpell sees
     -- through overrides and talent swaps where IsSpellKnown misses.
-    if a.id and IsPlayerSpell then return IsPlayerSpell(a.id) end
-    if a.id and IsSpellKnown then return IsSpellKnown(a.id) end
+    local known = true
+    if a.id and IsPlayerSpell then known = IsPlayerSpell(a.id)
+    elseif a.id and IsSpellKnown then known = IsSpellKnown(a.id) end
+    if not known then return false end
+    -- A mage's teleport takes a rune: one in the bags, or the game casts
+    -- it without (retail, the Legacy talent Reagent Economy).
+    if a.class == "MAGE" and C_Item and C_Item.GetItemCount and (C_Item.GetItemCount(RUNE) or 0) == 0 then
+        local usable = true
+        if C_Spell and C_Spell.IsSpellUsable then usable = C_Spell.IsSpellUsable(a.id)
+        elseif IsUsableSpell then usable = IsUsableSpell(a.id) end
+        if issecretvalue and issecretvalue(usable) then return true end
+        return usable and true or false
+    end
     return true
 end
 Route.Owns = Owns

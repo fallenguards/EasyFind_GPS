@@ -170,7 +170,7 @@ read_globals = {
     "GetInventoryItemDurability", "C_MythicPlus", "C_ChallengeMode",
     "UnitFullName", "GetNormalizedRealmName", "GetUnitName", "CopyTable",
     "GetProfessions", "GetProfessionInfo", "C_TradeSkillUI", "EnumerateFrames",
-    "IsPlayerSpell",
+    "IsPlayerSpell", "IsUsableSpell",
     "EJ_GetCurrentTier", "EJ_SelectTier", "EJ_GetInstanceByIndex",
     "EJ_SelectInstance", "EJ_GetEncounterInfoByIndex", "EJ_SelectEncounter",
     "EJ_SetDifficulty", "EJ_SetLootFilter", "EJ_SetSlotFilter",
