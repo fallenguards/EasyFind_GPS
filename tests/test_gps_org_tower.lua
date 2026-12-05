@@ -97,12 +97,12 @@ local CLIMB = { { 1654.8, -4346.9 }, { 1655.0, -4348.3 }, { 1655.5, -4352.0 }, {
                 { 1673.5, -4331.0 }, { 1676.2, -4331.3 }, { 1677.3, -4332.1 }, { 1677.9, -4337.4 }, { 1673.8, -4338.9 },
                 { 1672.4, -4338.8 }, { 1671.1, -4338.3 }, { 1670.0, -4333.1 }, { 1669.7, -4329.3 }, { 1667.9, -4327.4 } }
 
-local function PathObj(pts)
+local function PathObj(pts, zs)
     local cum = { 0 }
     for v = 2, #pts / 2 do
         cum[v] = cum[v - 1] + math.sqrt((pts[2 * v - 1] - pts[2 * v - 3]) ^ 2 + (pts[2 * v] - pts[2 * v - 2]) ^ 2)
     end
-    return { pts = pts, cum = cum, len = cum[#cum], time = cum[#cum] }
+    return { pts = pts, cum = cum, len = cum[#cum], time = cum[#cum], zs = zs }
 end
 
 -- The arrow on a walk to Doras from (sx, sy); Walk(x, y) moves the player
@@ -120,12 +120,19 @@ local function Arrow(sx, sy)
     ns.GPS = { CurrentRoute = function() return route end, PlayerWorldPos = function() return 1, player.x, player.y end,
                DrawWalk = function() return false end }
     ns.GPSRoute = { WalkPath = function(ci, ax, ay, bx, by)
-        local pts = Nav.Path(ci, ax, ay, bx, by)
-        return pts and PathObj(pts) or false
+        local pts, _, _, _, _, _, zs = Nav.Path(ci, ax, ay, bx, by)
+        return pts and PathObj(pts, zs) or false
     end }
     H.loadModule("Follow.lua", E, ns)
     H.loadModule("Arrow.lua", E, ns)
-    return function(x, y)
+    -- Found again from the step's start, matched afresh (a new route).
+    local function Again()
+        local copy = {}
+        for k, v in pairs(route) do copy[k] = v end
+        route = copy
+    end
+    return function(x, y, again)
+        if again then Again() end
         player.x, player.y, now.t = x, y, now.t + 0.15
         Nav.Track(1, x, y)
         local _, _, ax, ay = ns.GPSArrow._Aim()
@@ -185,6 +192,44 @@ function tests.hisClimb_theArrowTurnsWithHim()
     end
     -- Only round the grid's corners, where his loop and the grid's part.
     H.assertTrue(worst <= 4, ("the arrow pointed away from his way %d yd running"):format(worst))
+end
+
+-- His second climb (/efd floortrack, 2026-12-05 18:21:31-56). On its first
+-- turn the walk was found again and matched afresh to the deck over him,
+-- then put him on the top turn while he was on the second: the follower
+-- went by the map alone. It counts the height of his floor now.
+local CLIMB2 = { { 1661.3, -4353.3 }, { 1661.9, -4352.0 }, { 1663.2, -4349.4 }, { 1664.2, -4346.7 }, { 1665.4, -4344.0 },
+                 { 1666.0, -4342.6 }, { 1666.6, -4341.3 }, { 1667.8, -4338.7 }, { 1668.5, -4337.3 }, { 1669.2, -4336.0 },
+                 { 1669.8, -4334.8 }, { 1670.5, -4333.5 }, { 1672.2, -4332.0 }, { 1674.7, -4331.6 }, { 1677.2, -4332.4 },
+                 { 1677.7, -4333.7 }, { 1678.0, -4335.2 }, { 1677.9, -4336.6 }, { 1677.2, -4337.9 }, { 1676.2, -4338.9 },
+                 { 1674.9, -4339.5 }, { 1672.2, -4340.9 }, { 1671.3, -4341.5 }, { 1669.3, -4340.9 }, { 1670.6, -4338.5 },
+                 { 1670.0, -4335.8 }, { 1671.3, -4333.3 }, { 1673.7, -4332.2 }, { 1676.0, -4333.6 }, { 1676.8, -4334.8 },
+                 { 1677.1, -4336.1 }, { 1676.8, -4337.5 }, { 1675.8, -4338.4 }, { 1674.6, -4338.8 }, { 1673.3, -4338.7 },
+                 { 1671.9, -4338.3 }, { 1670.8, -4337.4 }, { 1669.8, -4335.3 }, { 1671.4, -4333.1 }, { 1674.1, -4332.4 },
+                 { 1675.5, -4332.5 }, { 1676.7, -4333.1 }, { 1677.3, -4335.6 }, { 1676.0, -4338.2 }, { 1675.0, -4339.3 },
+                 { 1673.6, -4339.4 }, { 1671.1, -4338.4 }, { 1669.4, -4336.2 }, { 1668.5, -4333.5 }, { 1667.4, -4331.5 },
+                 { 1665.9, -4331.1 }, { 1665.1, -4330.8 }, { 1665.9, -4328.8 }, { 1667.7, -4326.7 }, { 1668.6, -4325.7 },
+                 { 1669.6, -4324.7 }, { 1671.9, -4323.4 }, { 1673.0, -4322.6 }, { 1673.6, -4321.2 }, { 1675.1, -4319.1 } }
+
+function tests.hisSecondClimb_foundAgainOnTheFirstTurn_staysOnHisTurn()
+    local Walk = Arrow(CLIMB2[1][1], CLIMB2[1][2])
+    local track = {}
+    for i = 2, #CLIMB2 do
+        local a, b = CLIMB2[i - 1], CLIMB2[i]
+        local n = math.max(1, math.ceil(math.sqrt((b[1] - a[1]) ^ 2 + (b[2] - a[2]) ^ 2)))
+        for k = i == 2 and 0 or 1, n do track[#track + 1] = { a[1] + (b[1] - a[1]) * k / n, a[2] + (b[2] - a[2]) * k / n } end
+    end
+    local run, worst, again, matched = 0, 0, false, nil
+    for j = 1, #track - 2 do
+        local p, q = track[j], track[j + 2]
+        local now = not again and (p[1] - 1669.2) ^ 2 + (p[2] + 4336.0) ^ 2 < 1
+        local ax, ay, along = Walk(p[1], p[2], now)
+        if now then again, matched = true, along end
+        if Off(p[1], p[2], q[1], q[2], ax, ay) > 100 then run = run + 1 else run = 0 end
+        worst = math.max(worst, run)
+    end
+    H.assertTrue(matched ~= nil and matched < 60, ("found again on the first turn: %.0f yd along"):format(matched or -1))
+    H.assertTrue(worst <= 2, ("the arrow pointed away from his way %d yd running"):format(worst))
 end
 
 -- Where he left the spiral the floor carried along his climb is the top:

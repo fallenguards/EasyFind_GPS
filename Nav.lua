@@ -2047,6 +2047,17 @@ local function FloorHeight(w, t, g)
     return Floors.Height(w.ci, t.key, cc, g - U16(t.cf, cc + 1))
 end
 
+-- The height of the floor carried for the player at (x, y), where floors
+-- stack there; nil elsewhere or when the floor is not carried.
+function Nav.TrackHeight(ci, x, y)
+    if not (track.g and track.ci == ci and x) or (x - track.x) ^ 2 + (y - track.y) ^ 2 > TRACK_YARDS * TRACK_YARDS then
+        return nil
+    end
+    local w = worlds[ci]
+    local t = w and w.tiles[track.key]
+    return t and FloorHeight(w, t, track.g)
+end
+
 -- A door on the straight walk from floor g of tile t to floor g2 of tile
 -- t2: the first floor along it under a roof (inside) or in the open (not),
 -- as Sees steps it, with its height where floors stack; the far end where

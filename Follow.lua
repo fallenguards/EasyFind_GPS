@@ -38,6 +38,13 @@ local BACK, ON = 2, 12         -- stretches searched behind and ahead of the las
 -- last match is kept; a far one must be nearer by a yard per JUMP_PER
 -- yards past JUMP_SLACK (Orgrimmar's tower put him a loop back, 2026-12-05).
 local JUMP_SLACK, JUMP_PER = 8, 4
+-- Where the walk's bends carry heights (floors stacked: Route's zs) and the
+-- floor carried for him has one, a stretch's distance counts the height
+-- between beyond Z_SLACK yd: on a spiral he is matched on his own turn, not
+-- the deck over it (Orgrimmar's tower, 2026-12-05). His height is kept
+-- HOLD_YD on over squares the floor tables leave out.
+local Z_SLACK, HOLD_YD, END_YD, FILL_GAP = 3, 8, 4, 30
+local height = { x = 0, y = 0 }
 local RIDES = { taxi = true, boat = true, ferry = true, zeppelin = true, skyship = true, tram = true }
 Follow.RIDES = RIDES
 local AT_BUILDING = 40         -- yards from a building's stairs where its step's words lead
@@ -193,6 +200,42 @@ local function PlayerSide(ci, x, y, now)
     return side
 end
 
+local function PlayerHeight(ci, x, y)
+    local Nav = ns.GPSNav
+    local z = Nav and Nav.TrackHeight and Nav.TrackHeight(ci, x, y)
+    if z then
+        height.z, height.ci, height.x, height.y = z, ci, x, y
+    elseif height.z and (height.ci ~= ci or (x - height.x) ^ 2 + (y - height.y) ^ 2 > HOLD_YD * HOLD_YD) then
+        height.z = nil
+    end
+    return height.z
+end
+
+-- The walk's height at each bend, filled between two known ones up to
+-- FILL_GAP yd apart along it; false without any.
+local function Heights(path)
+    if path.zf ~= nil then return path.zf end
+    local zs, cum = path.zs, path.cum
+    if not zs then
+        path.zf = false
+        return false
+    end
+    local zf, last = {}, nil
+    for v = 1, #path.pts / 2 do
+        local z = zs[v]
+        if z then
+            if last and v > last + 1 and cum[v] - cum[last] <= FILL_GAP then
+                for u = last + 1, v - 1 do
+                    zf[u] = zs[last] + (z - zs[last]) * (cum[u] - cum[last]) / mmax(0.01, cum[v] - cum[last])
+                end
+            end
+            zf[v], last = z, v
+        end
+    end
+    path.zf = zf
+    return zf
+end
+
 -- A walk's nearest point to (x, y), looked for near the stretch w matched
 -- last (all of a walk just found): its stretch, the yards along the walk
 -- there, how far off, and the point. With side, only stretches on that side
@@ -201,6 +244,8 @@ local function Nearest(path, x, y, w, side)
     local pts, cum = path.pts, path.cum
     local doors = side ~= nil and path.doors or nil
     local last = not w.wide and w.alongOn == path and w.along or nil
+    local pz = height.z
+    local zf = pz and Heights(path)
     local bestScore, bestD, bestSeg, bestAlong, bestX, bestY = mhuge, mhuge, w.seg, 0, x, y
     local lo, hi = mmax(1, w.seg - BACK), mmin(#pts / 2 - 1, w.seg + ON)
     if w.wide then lo, hi, w.wide = 1, #pts / 2 - 1, false end
@@ -222,7 +267,14 @@ local function Nearest(path, x, y, w, side)
                 local d = msqrt((x - qx) ^ 2 + (y - qy) ^ 2)
                 local along = cum[s] + t * (cum[s + 1] - cum[s])
                 local score = d
-                if last and mabs(along - last) > JUMP_SLACK then score = d + (mabs(along - last) - JUMP_SLACK) / JUMP_PER end
+                if zf then
+                    local za, zb, len = zf[s], zf[s + 1], msqrt(l2)
+                    local sz = (za and zb and za + t * (zb - za)) or (za and t * len <= END_YD and za)
+                        or (zb and (1 - t) * len <= END_YD and zb) or nil
+                    local dz = sz and mabs(sz - pz) - Z_SLACK
+                    if dz and dz > 0 then score = msqrt(d * d + dz * dz) end
+                end
+                if last and mabs(along - last) > JUMP_SLACK then score = score + (mabs(along - last) - JUMP_SLACK) / JUMP_PER end
                 if score < bestScore then
                     bestScore, bestD, bestSeg, bestX, bestY, bestAlong = score, d, s, qx, qy, along
                 end
@@ -437,6 +489,7 @@ local function Take(r, now)
         walk.plan = path or nil
     end
     local side = PlayerSide(ci, px, py, now)
+    PlayerHeight(ci, px, py)
     local seg, along, off, qx, qy
     if path then seg, along, off, qx, qy = Nearest(path, px, py, walk, side) end
     if path == false then
