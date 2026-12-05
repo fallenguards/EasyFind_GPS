@@ -90,15 +90,55 @@ function tests.placesForQuery_plainQueryIsThePass()
     end)
 end
 
--- The GPS window lists the bar's places, never a search of its own.
-function tests.gpsSearch_usesTheBarsPlaces()
+-- The GPS window lists the map tab's places, never a search of its own
+-- (2026-12-05: the window took the bar's rows, the map tab ran its own,
+-- and the two lists differed).
+function tests.gpsSearch_usesTheMapTabsPlaces()
     local f = assert(io.open(H.Path("GPS.lua"), "r"))
     local src = f:read("*a")
     f:close()
     local body = src:match("function GPS%.SearchPlaces%(q%)(.-)\nend")
     assert(body, "GPS.SearchPlaces not found")
-    assert(body:find("PlacesForQuery", 1, true), "GPS.SearchPlaces must list MapSearch:PlacesForQuery's rows")
+    assert(body:find("MapTab.Results(q,", 1, true), "GPS.SearchPlaces must list MapTab.Results' rows")
     assert(not body:find("BuildResults", 1, true), "GPS.SearchPlaces runs a search of its own")
+end
+
+-- Every search box goes through GPS.SearchPlaces: the window's box ran
+-- BuildResults itself after SearchPlaces was moved onto the map tab's
+-- search, so the two lists still differed (2026-12-05).
+function tests.everySearchBox_usesSearchPlaces()
+    local f = assert(io.open(H.Path("GPS.lua"), "r"))
+    local src = f:read("*a")
+    f:close()
+    local outside = src:gsub("function GPS%.SearchPlaces%(q%).-\nend\n", "")
+    assert(not outside:find("BuildResults", 1, true), "a GPS.lua search runs MapSearch.BuildResults outside GPS.SearchPlaces")
+    local run = src:match("frame%.RunSearch = function%(%)(.-)\n    end\n")
+    assert(run and run:find("GPS.SearchPlaces(q)", 1, true), "the window's search box lists GPS.SearchPlaces' rows")
+end
+
+-- Under the player's map: its own places first, then the world's, then towns.
+function tests.gpsSearch_listsThisMapsPlacesFirst()
+    local genv = H.newEnv()
+    local gns = H.newNs(genv)
+    local seen
+    gns.MapTab = { Results = function(q, mapID)
+        seen = { q, mapID }
+        return {}, { { name = "Inn", mapID = 1454 } }, { { name = "Other Inn", mapID = 1411 } }
+    end }
+    genv.C_Map = { GetBestMapForUnit = function() return 1454 end }
+    local f = assert(io.open(H.Path("GPS.lua"), "r"))
+    local src = f:read("*a")
+    f:close()
+    local towns = src:match("(local function WithTowns%(q, results%).-\nend)\n")
+    local search = src:match("(GPS%.placeHits = {}\nfunction GPS%.SearchPlaces%(q%).-\nend)")
+    assert(towns and search, "WithTowns and GPS.SearchPlaces found")
+    local chunk = "local towns\nlocal mergedHits, listedNames = {}, {}\n" .. towns .. "\n" .. search .. "\nreturn GPS"
+    genv.GPS, genv.ns, genv.wipe = { AddRideHits = function() end }, gns, function(t) for k in pairs(t) do t[k] = nil end return t end
+    local GPS = assert(load(chunk, "=GPS.lua SearchPlaces", "t", genv))()
+    local rows = GPS.SearchPlaces("inn")
+    H.assertEq(seen[2], 1454, "searched under the player's map")
+    H.assertEq(rows[1].name, "Inn")
+    H.assertEq(rows[2].name, "Other Inn")
 end
 
 local pass, fail, failures = H.runSuite("GPS search places", tests)

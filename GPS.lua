@@ -3337,9 +3337,21 @@ function GPS.RefreshSearches()
     end
 end
 
--- The search bar's place rows for the query, so both list the same places.
+-- The map tab's places for the query, searched under the player's map (its
+-- own first, then the world's), so the map tab and the GPS list the same
+-- places (2026-12-05: two searches, two lists); towns after. An EasyFind
+-- without MapTab.Results: the search bar's place rows.
+GPS.placeHits = {}
 function GPS.SearchPlaces(q)
-    local MapSearch = ns.MapSearch
+    local MapTab, MapSearch = ns.MapTab, ns.MapSearch
+    if MapTab and MapTab.Results then
+        local mapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+        local _, here, world = MapTab.Results(q, mapID)
+        local hits = wipe(GPS.placeHits)
+        for i = 1, #here do hits[#hits + 1] = here[i] end
+        for i = 1, #world do hits[#hits + 1] = world[i] end
+        return WithTowns(q, hits)
+    end
     if not (MapSearch and MapSearch.PlacesForQuery) then return WithTowns(q, nil) end
     return WithTowns(q, GPS.FilterHits(MapSearch:PlacesForQuery(q)))
 end
@@ -3715,17 +3727,16 @@ local function BuildSearch(frame, glyph, padRight, bodyPad)
     end
 
     local pending
+    -- The map tab's search, as GPS.SearchPlaces gives it: one search, one list.
     frame.RunSearch = function()
-        local MapSearch = ns.MapSearch
         local q = box:GetText() or ""
-        if q == "" or not (MapSearch and MapSearch.BuildResults) then return end
+        if q == "" then return end
         if GPS.along == frame then
             local results, secs = ns.GPSTrip.AlongPlaces(q)
             frame:ShowHits(results, secs, q)
             return
         end
-        local ok, results = pcall(MapSearch.BuildResults, MapSearch, q, true, true)
-        frame:ShowHits(WithTowns(q, GPS.FilterHits(ok and results or nil)), nil, q)
+        frame:ShowHits(GPS.SearchPlaces(q), nil, q)
     end
     GPS.searchFrames[#GPS.searchFrames + 1] = frame
     box:HookScript("OnEditFocusGained", function(self)
