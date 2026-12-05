@@ -157,7 +157,8 @@ function tests.upTheTower_theArrowLeadsAlongTheWalk_neverBehind()
     local last = 0
     for d = 0, math.floor(plan.len) - 2 do
         local x, y = At(d)
-        local nx, ny = At(d + 1.5)
+        -- The way the walk goes over the next yards: a bend within reach is rounded.
+        local nx, ny = At(d + 3)
         local ax, ay, along = Walk(x, y)
         if Off(x, y, nx, ny, ax, ay) > 100 then wrong[#wrong + 1] = d end
         if along < last - 3 then back[#back + 1] = d end
@@ -184,6 +185,22 @@ function tests.hisClimb_theArrowTurnsWithHim()
     end
     -- Only round the grid's corners, where his loop and the grid's part.
     H.assertTrue(worst <= 4, ("the arrow pointed away from his way %d yd running"):format(worst))
+end
+
+-- Where he left the spiral the floor carried along his climb is the top:
+-- the grid lacked his third turn's inner squares (55, 56), lost a turn
+-- there and sent him round once more, 67 yd for 21.
+function tests.offTheSpiralsTop_theWalkGoesStraightToDoras()
+    local Nav = Load().GPSNav
+    for i = 2, #CLIMB do
+        local a, b = CLIMB[i - 1], CLIMB[i]
+        local n = math.max(1, math.ceil(math.sqrt((b[1] - a[1]) ^ 2 + (b[2] - a[2]) ^ 2)))
+        for k = 0, n do Nav.Track(1, a[1] + (b[1] - a[1]) * k / n, a[2] + (b[2] - a[2]) * k / n) end
+    end
+    local top = CLIMB[#CLIMB - 1]
+    local pts = Nav.Path(1, top[1], top[2], DORAS[1], DORAS[2])
+    H.assertNotNil(pts, "a way to Doras")
+    H.assertTrue(Length(pts) < 40, ("over the deck: %.0f yd"):format(Length(pts)))
 end
 
 -- The step up the tower says so (2026-12-05: "why can't we have steps like..
