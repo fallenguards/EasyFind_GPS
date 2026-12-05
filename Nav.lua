@@ -66,11 +66,21 @@ Nav.epoch = 0
 
 -- Inside GPS's planner (yieldCo, the plan's coroutine, while it runs the
 -- route engine; sliceEnd, this frame's budget) the searches give the frame
--- back once the budget is spent. Anywhere else they run straight through.
+-- back once the budget is spent; so does the floor tracker's tile read
+-- (track.co, track.sliceEnd). Anywhere else they run straight through.
 local corunning, coyield = coroutine.running, coroutine.yield
+-- The player's floor carried by where he walked (Nav.Track): ci, key, g,
+-- x, y; co and sliceEnd while it reads a tile.
+local track = {}
+Nav._track = track   -- dev tools
 local function Pause()
-    local co = Nav.yieldCo
-    if co and Nav.sliceEnd and corunning() == co and debugprofilestop() > Nav.sliceEnd then coyield() end
+    local co = corunning()
+    if not co then return end
+    if co == Nav.yieldCo then
+        if Nav.sliceEnd and debugprofilestop() > Nav.sliceEnd then coyield() end
+    elseif co == track.co and debugprofilestop() > track.sliceEnd then
+        coyield()
+    end
 end
 Nav.Pause = Pause
 
@@ -1203,12 +1213,254 @@ local function Baked(u)
     return out, outT
 end
 
+-- The player's floor ----------------------------------------------------------
+
+-- The grid's squares carry no height and the client tells none: a square
+-- over a stairwell read as the ramp below, and the walk from the top of
+-- Orgrimmar's flight tower went down and round (2026-12-05). Nav.Track
+-- carries his floor from square to square along the grid's links instead.
+local TRACK_YARDS = 4      -- a point this close to his last spot is where he stands
+local TRACK_REACH = 4      -- squares one move may cross and still be followed
+local TRACK_SEEN = 400     -- floors one follow looks through at most
+local TRACK_SLICE_MS = 3   -- a tile read's share of a frame
+local followT, followG, followD = {}, {}, {}
+local followSeen, followGen = {}, 0
+
+-- From floor g0 of tile t0 (he stood at ax, ay), the floor under (bx, by)
+-- reached in at most depth steps by the grid's links inside the move's
+-- box, drops too with fall. Without fall, failing that, the floor nearest
+-- (bx, by) in a square beside his: he stands past its edge, the floor's
+-- square cut by a hole the bake drew a little wide.
+local function Follow(w, t0, g0, ax, ay, bx, by, depth, fall)
+    local key, sx, sy = TileOf(bx, by)
+    local cell, N = w.cell, w.N
+    local cc = mfloor((bx - sx) / cell) * N + mfloor((by - sy) / cell)
+    local x0, x1 = mmin(ax, bx) - 1.5 * cell, mmax(ax, bx) + 1.5 * cell
+    local y0, y1 = mmin(ay, by) - 1.5 * cell, mmax(ay, by) + 1.5 * cell
+    if followGen >= 256 then followSeen, followGen = {}, 0 end
+    followGen = followGen + 1
+    local gen = followGen
+    followT[1], followG[1], followD[1] = t0, g0, 0
+    followSeen[t0.key * 1048576 + g0] = gen
+    local head, tail = 1, 1
+    local edgeT, edgeG, edgeD
+    while head <= tail and head <= TRACK_SEEN do
+        local t, g, d = followT[head], followG[head], followD[head]
+        head = head + 1
+        if t.key == key and U16(t.fc, g) == cc then return t, g end
+        if not fall then
+            local fx, fy = FloorXY(w, t, g)
+            local ex, ey = mabs(fx - bx), mabs(fy - by)
+            if ex <= 1.5 * cell and ey <= 1.5 * cell and (not edgeD or ex * ex + ey * ey < edgeD) then
+                edgeT, edgeG, edgeD = t, g, ex * ex + ey * ey
+            end
+        end
+        if d < depth then
+            local n = TileNeighbours(t, g, sbyte(t.fb, g), false, fall and mhuge or -1)
+            for i = 1, n do
+                local o = nbScratch[i]
+                local id = t.key * 1048576 + o
+                if followSeen[id] ~= gen then
+                    followSeen[id] = gen
+                    local ox, oy = FloorXY(w, t, o)
+                    if ox >= x0 and ox <= x1 and oy >= y0 and oy <= y1 then
+                        tail = tail + 1
+                        followT[tail], followG[tail], followD[tail] = t, o, d + 1
+                    end
+                end
+            end
+            -- Across the tile's edges; inside it the links above did.
+            for dir = 0, 3 do
+                local u, o = Step(w, t, g, dir)
+                if u and u ~= t then
+                    local id = u.key * 1048576 + o
+                    if followSeen[id] ~= gen then
+                        followSeen[id] = gen
+                        local ox, oy = FloorXY(w, u, o)
+                        if ox >= x0 and ox <= x1 and oy >= y0 and oy <= y1 then
+                            tail = tail + 1
+                            followT[tail], followG[tail], followD[tail] = u, o, d + 1
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return edgeT, edgeG, edgeG ~= nil
+end
+
+-- A lift carries him between floors no link joins, its doors flanking the
+-- car: near one his floor is not carried (Locate's, the lift rooms' own
+-- rules), and is taken up again past it.
+local LIFT_MARGIN = 8
+local lifts
+local function NearLift(ci, x, y)
+    if not lifts then
+        lifts = {}
+        local edges = ns.GPSData and ns.GPSData.edges or {}
+        for i = 1, #edges do
+            local e, a, b = edges[i], edges[i].from, edges[i].to
+            if e.kind == "elevator" and a and b and a.wx and b.wx and a.ci == b.ci then
+                local r = msqrt((a.wx - b.wx) ^ 2 + (a.wy - b.wy) ^ 2) / 2 + LIFT_MARGIN
+                lifts[#lifts + 1] = { a.ci, (a.wx + b.wx) / 2, (a.wy + b.wy) / 2, r * r }
+            end
+        end
+    end
+    for i = 1, #lifts do
+        local l = lifts[i]
+        if l[1] == ci and (l[2] - x) ^ 2 + (l[3] - y) ^ 2 <= l[4] then return true end
+    end
+    return false
+end
+
+-- (x, y) is where he stands on continent ci now: his floor follows him
+-- there from where he stood, by the links (walked, else dropped); a move
+-- the links cannot follow (a lift, a teleport, a long gap) takes the floor
+-- as without him (Locate). A floor kept over a reload stands for the first.
+-- track.how says how the floor was last set: "walked", "edge" (past a
+-- floor's edge), "dropped", "kept" (over a reload), "located" (as without
+-- him), "lift", "off".
+function Nav.Track(ci, x, y)
+    local w = ci and World(ci)
+    if not (w and x) or NearLift(ci, x, y) then
+        track.ci, track.g, track.saved, track.how = nil, nil, nil, w and x and "lift" or "off"
+        return
+    end
+    local saved = track.saved
+    if saved and not track.g then
+        track.saved = nil
+        local t = saved.ci == ci and (x - saved.x) ^ 2 + (y - saved.y) ^ 2 <= TRACK_YARDS * TRACK_YARDS and Tile(w, saved.key)
+        if t and t.nf == saved.nf and saved.g <= t.nf then
+            track.ci, track.key, track.g, track.x, track.y, track.how = ci, saved.key, saved.g, x, y, "kept"
+            return
+        end
+    end
+    if track.g and track.ci == ci then
+        local mx, my = mabs(x - track.x), mabs(y - track.y)
+        if mx < 0.5 and my < 0.5 then return end
+        local steps = mfloor(mmax(mx, my) / w.cell) + 1
+        local t = steps <= TRACK_REACH and Tile(w, track.key)
+        if t then
+            local how = "walked"
+            local u, g, edge = Follow(w, t, track.g, track.x, track.y, x, y, steps + 1, false)
+            if edge then how = "edge" end
+            if not g then
+                u, g = Follow(w, t, track.g, track.x, track.y, x, y, steps + 1, true)
+                how = "dropped"
+            end
+            if g then
+                track.key, track.g, track.x, track.y, track.how = u.key, g, x, y, how
+                return
+            end
+        end
+    end
+    local t, g = Locate(w, x, y)
+    track.ci, track.key, track.g, track.x, track.y, track.how = ci, t and t.key, g, x, y, "located"
+end
+
+-- His floor where (x, y) is where he stands, else nil.
+local function Tracked(w, x, y)
+    if not (track.g and track.ci == w.ci) then return nil end
+    if (x - track.x) ^ 2 + (y - track.y) ^ 2 > TRACK_YARDS * TRACK_YARDS then return nil end
+    local t = Tile(w, track.key)
+    if t then return t, track.g end
+end
+
+-- The floor under (x, y): his where he stands, else Locate's.
+local function Here(w, x, y, indoors, snap)
+    local t, g = Tracked(w, x, y)
+    if g then return t, g end
+    return Locate(w, x, y, indoors, snap)
+end
+
+-- A word for the floor he stands on where (x, y) is his spot, for the keys
+-- walks are kept under: "" elsewhere.
+function Nav.TrackTag(ci, x, y)
+    if not (track.g and track.ci == ci) then return "" end
+    if (x - track.x) ^ 2 + (y - track.y) ^ 2 > TRACK_YARDS * TRACK_YARDS then return "" end
+    return "T" .. track.key .. "." .. track.g
+end
+
+-- What to keep over a reload, and taking it back.
+function Nav.TrackState()
+    if not track.g then return nil end
+    local w = World(track.ci)
+    local t = w and w.tiles[track.key]
+    if not t then return nil end
+    return { ci = track.ci, key = track.key, g = track.g, x = track.x, y = track.y, nf = t.nf }
+end
+
+function Nav.TrackResume(state)
+    if type(state) ~= "table" then return end
+    for _, k in ipairs({ "ci", "key", "g", "x", "y", "nf" }) do
+        if type(state[k]) ~= "number" then return end
+    end
+    track.saved = state
+end
+
+-- Fed a few times a second from where the client puts him; a tile not yet
+-- read is read a few milliseconds a frame (the tracker's own coroutine).
+local function TrackLoop()
+    while true do
+        Nav.Track(track.nci, track.nx, track.ny)
+        track.busy = false
+        coyield()
+    end
+end
+
+-- An error stops the tracker for the session (walks take Locate's floor),
+-- said once.
+function Nav.TrackTick()
+    if track.off then return end
+    if not track.busy then
+        if UnitOnTaxi and UnitOnTaxi("player") then
+            track.ci, track.g = nil, nil
+            return
+        end
+        local G = ns.GPS
+        local ci, x, y
+        if G and G.PlayerWorldPos then ci, x, y = G.PlayerWorldPos() end
+        if track.g and ci == track.ci and x and mabs(x - track.x) < 0.5 and mabs(y - track.y) < 0.5 then return end
+        track.nci, track.nx, track.ny, track.busy = ci, x, y, true
+    end
+    track.co = track.co or coroutine.create(TrackLoop)
+    track.sliceEnd = debugprofilestop() + TRACK_SLICE_MS
+    local ok, err = coroutine.resume(track.co)
+    if not ok then
+        track.co, track.busy, track.g, track.off = nil, false, nil, true
+        if geterrorhandler then geterrorhandler()(err) end
+    end
+end
+
+-- Kept over a reload in EasyFind's saved variables; fed from the first
+-- loading screen on.
+if CreateFrame and C_Timer then
+    local driver = CreateFrame("Frame")
+    driver:RegisterEvent("PLAYER_ENTERING_WORLD")
+    driver:RegisterEvent("PLAYER_LOGOUT")
+    driver:SetScript("OnEvent", function(self, event)
+        local db = EasyFind and EasyFind.db
+        if event == "PLAYER_LOGOUT" then
+            if db then db.gpsTrack = Nav.TrackState() end
+            return
+        end
+        self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+        if db then Nav.TrackResume(db.gpsTrack) end
+        C_Timer.NewTicker(0.2, Nav.TrackTick)
+    end)
+end
+
 -- A walk's end at (x, y): its tile key, floor and costs (and times) to
 -- that tile's entrance sides (rev: from them), from the baked spots where
 -- the point is one (no tile decoded then; spotsIn holds the way in where a
 -- drop makes it differ), else searched once and kept, as every walk from
--- one end asks the same.
+-- one end asks the same. Where he stands, his tracked floor.
 local function End(w, x, y, indoors, rev)
+    local tt, tg = Tracked(w, x, y)
+    if tg then
+        local out, outT = ToEntrances(w, tt, tg, rev)
+        return tt.key, tg, out, outT
+    end
     local data = w.data
     local k = mfloor(x) .. ":" .. mfloor(y)
     -- A baked spot holds the floor picked without Floors' want.
@@ -1625,7 +1877,7 @@ function Nav.SpotReach(ci, x, y, near, rev)
         local out, outT = NearEnd(w, x, y, near, nil, rev)
         return NearKey(x, y, near), out, outT
     end
-    local t, g = Locate(w, x, y)
+    local t, g = Here(w, x, y)
     if not g then return nil end
     local out, outT = ToEntrances(w, t, g, rev)
     return t.key, g, out, outT
@@ -1643,6 +1895,7 @@ local function Kept(w, ax, ay, bx, by, opts)
         .. ((opts and opts.near) and ("N" .. opts.near) or "")
         .. ((opts and opts.reverse) and "R" or "")
     if Floors then key = key .. Floors.Tag(w.ci, ax, ay) .. "|" .. Floors.Tag(w.ci, bx, by) end
+    key = key .. Nav.TrackTag(w.ci, ax, ay) .. Nav.TrackTag(w.ci, bx, by)
     local walk = w.walks[key]
     w.used = GetTime()
     if walk == nil then
@@ -1826,7 +2079,7 @@ end
 function Nav.Straight(ci, ax, ay, bx, by, indoors)
     local w = World(ci)
     if not w then return nil end
-    local t, g = Locate(w, ax, ay, indoors, 1)
+    local t, g = Here(w, ax, ay, indoors, 1)
     if not g then return nil end
     local cell = w.cell
     local x0, y0 = FloorXY(w, t, g)
@@ -2085,7 +2338,7 @@ end
 function Nav.Probe(ci, x, y, indoors, exact)
     local w = World(ci)
     if not w then return nil end
-    local t, g = Locate(w, x, y, indoors, exact and 0 or nil)
+    local t, g = Here(w, x, y, indoors, exact and 0 or nil)
     if not g then return t and t.key end
     local reach = ToEntrances(w, t, g)
     local n = 0

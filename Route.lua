@@ -1883,7 +1883,9 @@ end
 
 local function WalkKey(ci, sx, sy, tx, ty, near)
     local Nav = ns.GPSNav
-    return (Nav and Nav.epoch or 0) .. ":" .. EndsKey(ci, sx, sy, tx, ty, near)
+    -- Set out from where he stands: on the floor he is tracked on.
+    local floor = Nav and Nav.TrackTag and Nav.TrackTag(ci, sx, sy) or ""
+    return (Nav and Nav.epoch or 0) .. ":" .. EndsKey(ci, sx, sy, tx, ty, near) .. floor
 end
 
 function Route.ForgetWalkPaths() walkPaths, walkPathCount = {}, 0 end
@@ -1959,7 +1961,7 @@ end
 -- Floors.lua, the Walk files' sizes; tests/test_kept_walk_rules.lua holds
 -- it to them): a change there finds kept walks again, in development too
 -- (a walk out of a mine came back straight after its fix, 2026-11-25).
-local KEPT_WALK_RULES = "bdc63422"
+local KEPT_WALK_RULES = "fc24f802"
 local KEPT_WALK_VER
 do
     local Meta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
