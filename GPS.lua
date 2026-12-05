@@ -66,7 +66,7 @@ local LEFT_DOCK_YARDS = 400   -- a zeppelin's step, this far from its dock unrid
 local LIFT_YARDS, LIFT_OFF = 15, 3
 local LIFT_ABOARD = 6   -- on its platform: this near the middle of its doors
 local ROUTE_MAX_AGE = 2 * 60 * 60
-local ARRIVED_LINGER = 8
+local ARRIVED_LINGER = 3   -- seconds the arrived route stays for its report line
 local START_YARDS = 60      -- this close to a planned route's start, the player is on it
 local ROW_H = 22
 -- Beside the map the steps read at the pop-out's small type and follow the
@@ -1055,13 +1055,20 @@ local function Arrive(route)
     if not (dest and dest.quietArrival) and PlaySound and SOUNDKIT and SOUNDKIT.IG_QUEST_LIST_COMPLETE then
         pcall(PlaySound, SOUNDKIT.IG_QUEST_LIST_COMPLETE)
     end
-    Utils.SafeAfter(ARRIVED_LINGER, function()
+    -- The linger is there to report the route: held while the report
+    -- line's tooltip is up, looked at again each second.
+    local function Linger()
         local r = Route()
         if not (r and r.arrived) then return end
+        if GPS.ReportHovered and GPS.ReportHovered() then
+            Utils.SafeAfter(1, Linger)
+            return
+        end
         GPS:Clear()
         local db = DB()
         if db and db.gpsAutoClose and GPS:IsWindowOpen() then GPS:CloseWindow() end
-    end)
+    end
+    Utils.SafeAfter(ARRIVED_LINGER, Linger)
 end
 
 -- The arrival line, with the floor the last walk named (an inn's upper floor).
@@ -2734,6 +2741,14 @@ local function TipClick(self)
     if tip.after then text = text .. " " .. sformat(L["GPS_STOP_AFTER_FMT"], EtaText(tip.after)) end
     ns.ShowThemedDialog({ text = text, acceptText = L["GPS_STOP_ADD"], cancelText = _G["CANCEL"],
                           onAccept = function() GPS:AddStop(tip) end })
+end
+
+-- The report line under the mouse with its tooltip up (an arrived route
+-- waits for it).
+function GPS.ReportHovered()
+    local owner = GameTooltip and GameTooltip:IsShown() and GameTooltip:GetOwner()
+    if not (owner and owner.tip and owner.tip.report) then return false end
+    return owner:IsMouseOver() and true or false
 end
 
 local function TipEnter(self)

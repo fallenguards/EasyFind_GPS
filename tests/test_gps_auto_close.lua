@@ -30,6 +30,7 @@ local function World(db)
             Clear = function() w.cleared = w.cleared + 1 w.route = nil end,
             IsWindowOpen = function() return w.open end,
             CloseWindow = function() w.closed = w.closed + 1 w.open = false end,
+            ReportHovered = function() return w.hover == true end,
         },
     }, { __index = _G })
     w.Arrive = assert(load(Slice(Source(), "local function Arrive(route)") .. "\nreturn Arrive",
@@ -75,6 +76,29 @@ function tests.alreadyClosed_notClosedAgain()
     w.Reach()
     w.later()
     H.assertEq(w.closed, 0)
+end
+
+-- Arrived, the route goes soon (2026-12-05: "lasts way too long"); the
+-- report line's hover holds it (below).
+function tests.theArrivedRoute_staysOnlyAMoment()
+    local linger = tonumber(Source():match("local ARRIVED_LINGER = (%d+)"))
+    H.assertTrue(linger ~= nil and linger <= 3, "seconds the arrived route stays: " .. tostring(linger))
+end
+
+-- The linger is there to report the route: not cleared while the report
+-- line's tooltip is read (2026-12-05: "it will literally clear on me while
+-- im still reading the tooltip").
+function tests.readingTheReportLine_holdsTheRoute()
+    local w = World({})
+    w.Reach()
+    w.hover = true
+    w.later()
+    H.assertEq(w.cleared, 0, "held while the report line is under the mouse")
+    w.later()
+    H.assertEq(w.cleared, 0, "and still a second later")
+    w.hover = false
+    w.later()
+    H.assertEq(w.cleared, 1, "cleared once the mouse has left it")
 end
 
 -- The arrival line carries the floor the last walk named.
