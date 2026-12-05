@@ -65,6 +65,26 @@ local function Spread(path, s, px, py, tx, ty, d)
 end
 Arrow._Spread = Spread   -- the dev probe
 
+-- The point AHEAD yards along the walk, or the first bend short of it past
+-- which the walk turns more than a right angle from the stretch walked: a
+-- spiral's next loop lies right over the player 25 yd on, and the arrow
+-- pointed behind him up Orgrimmar's tower (2026-12-05). A bend within
+-- ROUNDED yards counts as rounded.
+local ROUNDED = 1.5
+local function Ahead(path, along, seg)
+    local pts, cum = path.pts, path.cum
+    local n, s = #pts / 2, seg
+    while s < n - 1 and cum[s + 1] < along + ROUNDED do s = s + 1 end
+    local hx, hy = pts[2 * s + 1] - pts[2 * s - 1], pts[2 * s + 2] - pts[2 * s]
+    for v = s + 1, n - 1 do
+        if cum[v] >= along + AHEAD then break end
+        if (pts[2 * v + 1] - pts[2 * v - 1]) * hx + (pts[2 * v + 2] - pts[2 * v]) * hy < 0 then
+            return pts[2 * v - 1], pts[2 * v]
+        end
+    end
+    return ns.GPSFollow.PointAt(path, along + AHEAD, seg)
+end
+
 -- Where the arrow points from where the player stands, and the yards left,
 -- or nothing to point at.
 local function Aim()
@@ -85,7 +105,7 @@ local function Aim()
     if left <= f.straight * NEAR_STRAIGHT and Spread(path, f.seg, px, py, f.tx, f.ty, f.straight) <= WIGGLE then
         return px, py, f.tx, f.ty, left
     end
-    local ax, ay = ns.GPSFollow.PointAt(path, f.along + AHEAD, f.seg)
+    local ax, ay = Ahead(path, f.along, f.seg)
     -- Beside the walk: alongside it, up to LANE out, closing in on the
     -- last stretch so the spot itself is reached.
     local keep = f.off > 0.5 and mmin(1, LANE / f.off) * mmax(0, mmin(1, (left - AHEAD) / AHEAD)) or 0

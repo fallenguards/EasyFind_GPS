@@ -11,7 +11,7 @@ if not ns or select(2, ...).tooOld then return end
 local Follow = {}
 ns.GPSFollow = Follow
 
-local msqrt, mmax, mmin, mhuge = math.sqrt, math.max, math.min, math.huge
+local msqrt, mmax, mmin, mabs, mhuge = math.sqrt, math.max, math.min, math.abs, math.huge
 
 local OFF_WAY = 20             -- yards off the walk before it is found again
 Follow.OFF_WAY = OFF_WAY
@@ -33,6 +33,11 @@ local JOIN_AHEAD, JOIN_PER_OFF, JOIN_MAX = 80, 6, 400
 local DOOR_SHORT = 3
 local MARGIN_YD = 25           -- a whole way from here takes over only when shorter by this
 local BACK, ON = 2, 12         -- stretches searched behind and ahead of the last one matched
+-- Stretches lying over one another (a tower's spiral, a deck over its
+-- stairwell) are equally near on the map: the one nearest along to the
+-- last match is kept; a far one must be nearer by a yard per JUMP_PER
+-- yards past JUMP_SLACK (Orgrimmar's tower put him a loop back, 2026-12-05).
+local JUMP_SLACK, JUMP_PER = 8, 4
 local RIDES = { taxi = true, boat = true, ferry = true, zeppelin = true, skyship = true, tram = true }
 Follow.RIDES = RIDES
 local AT_BUILDING = 40         -- yards from a building's stairs where its step's words lead
@@ -195,7 +200,8 @@ end
 local function Nearest(path, x, y, w, side)
     local pts, cum = path.pts, path.cum
     local doors = side ~= nil and path.doors or nil
-    local bestD, bestSeg, bestAlong, bestX, bestY = mhuge, w.seg, 0, x, y
+    local last = not w.wide and w.alongOn == path and w.along or nil
+    local bestScore, bestD, bestSeg, bestAlong, bestX, bestY = mhuge, mhuge, w.seg, 0, x, y
     local lo, hi = mmax(1, w.seg - BACK), mmin(#pts / 2 - 1, w.seg + ON)
     if w.wide then lo, hi, w.wide = 1, #pts / 2 - 1, false end
     for pass = 1, doors and 2 or 1 do
@@ -214,9 +220,11 @@ local function Nearest(path, x, y, w, side)
                 local t = l2 > 0 and mmax(0, mmin(1, ((x - ax) * dx + (y - ay) * dy) / l2)) or 0
                 local qx, qy = ax + t * dx, ay + t * dy
                 local d = msqrt((x - qx) ^ 2 + (y - qy) ^ 2)
-                if d < bestD then
-                    bestD, bestSeg, bestX, bestY = d, s, qx, qy
-                    bestAlong = cum[s] + t * (cum[s + 1] - cum[s])
+                local along = cum[s] + t * (cum[s + 1] - cum[s])
+                local score = d
+                if last and mabs(along - last) > JUMP_SLACK then score = d + (mabs(along - last) - JUMP_SLACK) / JUMP_PER end
+                if score < bestScore then
+                    bestScore, bestD, bestSeg, bestX, bestY, bestAlong = score, d, s, qx, qy, along
                 end
             end
         end
@@ -450,7 +458,7 @@ local function Take(r, now)
         end
     end
     if not path then return end
-    walk.seg = seg
+    walk.seg, walk.along, walk.alongOn = seg, along, path
     r.path, r.seg, r.along, r.off, r.qx, r.qy, r.trail = path, seg, along, off, qx, qy, path.trail
 end
 

@@ -1026,7 +1026,8 @@ local function Steps(g, path, goalName, goalStep)
                 tinsert(steps, { kind = "travel",
                                  text = WithFloor((node.kind == "goal" and goalStep) or (L[GoKey(g)]):format(name or "?"), floor),
                                  mapID = node.p.m, x = node.p.x, y = node.p.y, go = node.p, arrive = node.p, sec = e.sec,
-                                 wind = e.wind, near = e.near, fly = g.fly, inside = node.inside, floor = floor })
+                                 wind = e.wind, near = e.near, fly = g.fly, inside = node.inside, floor = floor,
+                                 goalName = node.kind == "goal" and name or nil })
             end
             i = i + 1
         elseif e.kind == "taxi" then
@@ -1961,7 +1962,7 @@ end
 -- Floors.lua, the Walk files' sizes; tests/test_kept_walk_rules.lua holds
 -- it to them): a change there finds kept walks again, in development too
 -- (a walk out of a mine came back straight after its fix, 2026-11-25).
-local KEPT_WALK_RULES = "7055fc2e"
+local KEPT_WALK_RULES = "ebc3abea"
 local KEPT_WALK_VER
 do
     local Meta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
@@ -1974,6 +1975,7 @@ function Route.SaveWalk(ci, sx, sy, tx, ty, near)
     local w = { ver = KEPT_WALK_VER, ci = ci, sx = sx, sy = sy, tx = tx, ty = ty, near = near, none = not path or nil }
     if path then
         w.pts, w.len, w.time, w.jumps, w.through, w.doors = path.pts, path.len, path.time, path.jumps, path.through, path.doors
+        w.climb = path.climb
     end
     return w
 end
@@ -1983,9 +1985,26 @@ function Route.KeepWalk(w)
     local path = false
     if not w.none then
         path = { pts = w.pts, cum = Cum(w.pts), len = w.len, time = w.time, jumps = w.jumps, through = w.through,
-                 doors = w.doors }
+                 doors = w.doors, climb = w.climb }
     end
     KeepPath(WalkKey(w.ci, w.sx, w.sy, w.tx, w.ty, w.near), path)
+end
+
+-- Up (1) or down (-1) a walk goes where floors stack (a tower's spiral),
+-- by the heights known along it; nil on the level.
+local CLIMB_MIN = 12   -- yards: about two storeys
+local function Climb(zs, n)
+    local first, last, low
+    for v = 1, zs and n or 0 do
+        local z = zs[v]
+        if z then
+            first, last, low = first or z, z, low and math.min(low, z) or z
+        end
+    end
+    if not last then return nil end
+    if last - low >= CLIMB_MIN then return 1 end
+    if first - last >= CLIMB_MIN then return -1 end
+    return nil
 end
 
 -- A walk's way on foot: { pts (world yards, x y pairs), cum[vertex] (yards
@@ -1994,7 +2013,8 @@ end
 -- ledge x, y and its height h), through (each named floor it enters: at,
 -- x, y, en its English name, name the client's), doors (from: whether it
 -- sets out under a roof; each place it comes out into the open or goes
--- in: at, x, y, inside = under a roof from there on) },
+-- in: at, x, y, inside = under a roof from there on), climb (1 up, -1
+-- down where floors stack: Climb) },
 -- false when no way leads there, nil without walking data for ci. lazy:
 -- nil too when it is not drawn yet; the planner draws, everything else
 -- asks lazily and is told when it is there (the shown route's own ways
@@ -2016,7 +2036,7 @@ function Route.WalkPath(ci, sx, sy, tx, ty, lazy, near, ghost)
             limit = Nav.DropLimit()
             Nav.SetDropLimit(mhuge)
         end
-        local pts, _, time, jumps, levels, doors = Nav.Path(ci, sx, sy, tx, ty, near and { near = near } or nil)
+        local pts, _, time, jumps, levels, doors, zs = Nav.Path(ci, sx, sy, tx, ty, near and { near = near } or nil)
         if ghost then Nav.SetDropLimit(limit) end
         if pts then
             local cum = Cum(pts)
@@ -2044,7 +2064,7 @@ function Route.WalkPath(ci, sx, sy, tx, ty, lazy, near, ghost)
                 end
             end
             path = { pts = pts, cum = cum, len = cum[#cum], time = time or cum[#cum], jumps = list, through = through,
-                     doors = roof }
+                     doors = roof, climb = Climb(zs, #pts / 2) }
         else
             path = false
         end
@@ -2417,6 +2437,20 @@ local function SewerPieces(step, from, env)
     return { first, rest }
 end
 
+local CLIMB_WORDS = { [1] = "GPS_STEP_CLIMB_FMT", [-1] = "GPS_STEP_DESCEND_FMT" }
+
+-- A walk to the destination up or down stacked floors says so: "Climb up
+-- to Doras", not "Walk to Doras" (his flight master atop Orgrimmar's tower).
+local function ClimbWords(step, from)
+    if not step.goalName or step.fly then return end
+    local ci, fx, fy = PointWorld(from)
+    local ci2, tx, ty = PointWorld(step.go or step.arrive)
+    if not (ci and ci == ci2) then return end
+    local path = KeptWalk(ci, fx, fy, tx, ty, step.near)
+    local key = path and CLIMB_WORDS[path.climb]
+    if key then step.text = sformat(ns.L[key], step.goalName) end
+end
+
 -- The grid's settings for a trip from continent ci, which every plan sets
 -- for its own searches and leaves behind (a trial as with a parachute: any
 -- drop): the GPS puts the shown route's back with this before a walk is
@@ -2459,7 +2493,10 @@ function Route.SplitWalks(steps, start, data, env)
         if Walked(step) and not step.corpse then pieces = WalkPieces(step, from, data, env, first) end
         for _, piece in ipairs(pieces or { step }) do
             local sewer = Walked(piece) and not piece.corpse and SewerPieces(piece, from, env)
-            for _, p in ipairs(sewer or { piece }) do out[#out + 1] = p end
+            for k, p in ipairs(sewer or { piece }) do
+                if p.arrive == step.arrive then ClimbWords(p, k > 1 and sewer[k - 1].arrive or from) end
+                out[#out + 1] = p
+            end
             from = piece.arrive
         end
     end

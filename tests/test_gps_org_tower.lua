@@ -19,8 +19,9 @@ local function Load()
     env.GetSubZoneText = function() return "" end
     env.GetZoneText = function() return "" end
     env.GetLocale = function() return "enUS" end
-    for _, f in ipairs({ "Walk_Kalimdor.lua", "Floors.lua", "Nav.lua" }) do H.loadModule(f, env, ns) end
+    for _, f in ipairs({ "Walk_Kalimdor.lua", "Floors_Forever.lua", "Floors.lua", "Nav.lua" }) do H.loadModule(f, env, ns) end
     ns.GPS = { PlayerWorldPos = function() return nil end }
+    ns._env = env
     return ns
 end
 
@@ -79,6 +80,134 @@ function tests.fromTheSpiralsFoot_theWayWindsUpInsideTheTower()
     for k = 1, #pts, 2 do far = math.max(far, math.sqrt((pts[k] - 1675) ^ 2 + (pts[k + 1] + 4330) ^ 2)) end
     H.assertTrue(far < 30, ("up the spiral, never out of the tower: %.0f yd from its middle at the most"):format(far))
     H.assertTrue(Length(pts) > 100 and Length(pts) < 200, ("round the spiral's turns: %.0f yd up"):format(Length(pts)))
+end
+
+-- The arrow and its follower up the tower, the player fed a yard a step.
+-- The spiral's loops lie over one another 25 yd apart, the arrow's reach:
+-- it pointed behind him most of the way up, and the follower put him a
+-- loop back (2026-12-05: "arrow pointing complete opp direction").
+local VALLEY = { 1625.6, -4407.2 }   -- where he set out, 51.8, 69.3 in the Valley of Strength
+-- His climb (/efd floortrack, 2026-12-05 13:12:07-26): four tight loops, the
+-- grid's three wider; off the top onto the deck.
+local CLIMB = { { 1654.8, -4346.9 }, { 1655.0, -4348.3 }, { 1655.5, -4352.0 }, { 1657.7, -4352.5 }, { 1660.7, -4350.5 },
+                { 1663.7, -4345.6 }, { 1664.9, -4344.9 }, { 1666.8, -4340.4 }, { 1667.6, -4337.9 }, { 1668.3, -4336.7 },
+                { 1670.8, -4333.3 }, { 1673.2, -4331.9 }, { 1677.4, -4334.9 }, { 1675.7, -4338.8 }, { 1673.2, -4339.6 },
+                { 1671.9, -4339.1 }, { 1670.4, -4336.6 }, { 1670.5, -4333.8 }, { 1674.0, -4331.8 }, { 1677.1, -4334.4 },
+                { 1677.2, -4335.8 }, { 1674.1, -4340.0 }, { 1671.4, -4339.9 }, { 1669.3, -4336.5 }, { 1671.4, -4332.8 },
+                { 1673.5, -4331.0 }, { 1676.2, -4331.3 }, { 1677.3, -4332.1 }, { 1677.9, -4337.4 }, { 1673.8, -4338.9 },
+                { 1672.4, -4338.8 }, { 1671.1, -4338.3 }, { 1670.0, -4333.1 }, { 1669.7, -4329.3 }, { 1667.9, -4327.4 } }
+
+local function PathObj(pts)
+    local cum = { 0 }
+    for v = 2, #pts / 2 do
+        cum[v] = cum[v - 1] + math.sqrt((pts[2 * v - 1] - pts[2 * v - 3]) ^ 2 + (pts[2 * v] - pts[2 * v - 2]) ^ 2)
+    end
+    return { pts = pts, cum = cum, len = cum[#cum], time = cum[#cum] }
+end
+
+-- The arrow on a walk to Doras from (sx, sy); Walk(x, y) moves the player
+-- there and gives the arrow's spot, how far along the walk he is matched.
+local function Arrow(sx, sy)
+    local ns = Load()
+    local Nav = ns.GPSNav
+    local now, player = { t = 100 }, { x = sx, y = sy }
+    local E = ns._env
+    E.UIParent = H.newFrame()
+    E.GetTime = function() return now.t end
+    E.IsIndoors = function() return false end
+    local route = { steps = { { kind = "travel", go = { ci = 1, wx = DORAS[1], wy = DORAS[2] } } }, active = 1,
+                    from = { ci = 1, wx = sx, wy = sy } }
+    ns.GPS = { CurrentRoute = function() return route end, PlayerWorldPos = function() return 1, player.x, player.y end,
+               DrawWalk = function() return false end }
+    ns.GPSRoute = { WalkPath = function(ci, ax, ay, bx, by)
+        local pts = Nav.Path(ci, ax, ay, bx, by)
+        return pts and PathObj(pts) or false
+    end }
+    H.loadModule("Follow.lua", E, ns)
+    H.loadModule("Arrow.lua", E, ns)
+    return function(x, y)
+        player.x, player.y, now.t = x, y, now.t + 0.15
+        Nav.Track(1, x, y)
+        local _, _, ax, ay = ns.GPSArrow._Aim()
+        local f = ns.GPSFollow.Now()
+        return ax, ay, f and f.along
+    end, Nav
+end
+
+-- Degrees between the arrow and the way walked on from (x, y) to (nx, ny).
+local function Off(x, y, nx, ny, ax, ay)
+    local tx, ty, px, py = nx - x, ny - y, ax - x, ay - y
+    local tl, al = math.sqrt(tx * tx + ty * ty), math.sqrt(px * px + py * py)
+    if tl == 0 or al < 1 then return 180 end
+    return math.deg(math.acos(math.max(-1, math.min(1, (tx * px + ty * py) / (tl * al)))))
+end
+
+function tests.upTheTower_theArrowLeadsAlongTheWalk_neverBehind()
+    local Walk, Nav = Arrow(VALLEY[1], VALLEY[2])
+    local plan = PathObj(Nav.Path(1, VALLEY[1], VALLEY[2], DORAS[1], DORAS[2]))
+    local pts, cum = plan.pts, plan.cum
+    local function At(along)
+        local s = 1
+        while s < #pts / 2 - 1 and cum[s + 1] < along do s = s + 1 end
+        local l = cum[s + 1] - cum[s]
+        local t = l > 0 and math.min(1, (along - cum[s]) / l) or 0
+        return pts[2 * s - 1] + t * (pts[2 * s + 1] - pts[2 * s - 1]), pts[2 * s] + t * (pts[2 * s + 2] - pts[2 * s])
+    end
+    local wrong, back = {}, {}
+    local last = 0
+    for d = 0, math.floor(plan.len) - 2 do
+        local x, y = At(d)
+        local nx, ny = At(d + 1.5)
+        local ax, ay, along = Walk(x, y)
+        if Off(x, y, nx, ny, ax, ay) > 100 then wrong[#wrong + 1] = d end
+        if along < last - 3 then back[#back + 1] = d end
+        last = along
+    end
+    H.assertEq(#wrong, 0, "yards the arrow pointed away from the walk: " .. table.concat(wrong, " "))
+    H.assertEq(#back, 0, "yards the follower put him back a loop: " .. table.concat(back, " "))
+end
+
+function tests.hisClimb_theArrowTurnsWithHim()
+    local Walk = Arrow(CLIMB[1][1], CLIMB[1][2])
+    local track = {}
+    for i = 2, #CLIMB do
+        local a, b = CLIMB[i - 1], CLIMB[i]
+        local n = math.max(1, math.ceil(math.sqrt((b[1] - a[1]) ^ 2 + (b[2] - a[2]) ^ 2)))
+        for k = i == 2 and 0 or 1, n do track[#track + 1] = { a[1] + (b[1] - a[1]) * k / n, a[2] + (b[2] - a[2]) * k / n } end
+    end
+    local run, worst = 0, 0
+    for j = 1, #track do
+        local p, q = track[j], track[math.min(#track, j + 2)]
+        local ax, ay = Walk(p[1], p[2])
+        if Off(p[1], p[2], q[1], q[2], ax, ay) > 100 then run = run + 1 else run = 0 end
+        worst = math.max(worst, run)
+    end
+    -- Only round the grid's corners, where his loop and the grid's part.
+    H.assertTrue(worst <= 4, ("the arrow pointed away from his way %d yd running"):format(worst))
+end
+
+-- The step up the tower says so (2026-12-05: "why can't we have steps like..
+-- 'Enter and climb tower up to Doras'"); a walk on the level does not.
+function tests.theWalkUpTheTower_saysClimb()
+    local ns = Load()
+    local E = ns._env
+    E.GetTime = function() return 0 end
+    E.C_Map = { GetMapInfo = function() return { name = "" } end, GetBestMapForUnit = function() return 1454 end }
+    H.loadModule("Locales/enUS.lua", E, ns)
+    H.loadModule("Route.lua", E, ns)
+    local Route = ns.GPSRoute
+    local function Step(tx, ty, name)
+        local go = { ci = 1, wx = tx, wy = ty, m = 1454, x = 0.45, y = 0.64 }
+        H.assertNotNil(Route.WalkPath(1, VALLEY[1], VALLEY[2], tx, ty), "a way to " .. name)
+        local steps = Route.SplitWalks({ { kind = "travel", text = "Walk to " .. name, goalName = name, mapID = 1454,
+                                           go = go, arrive = go, sec = 30 } },
+            { ci = 1, wx = VALLEY[1], wy = VALLEY[2] }, {},
+            { zoneAt = function() return 1454, "Orgrimmar" end, isCity = function() return true end,
+              mapPos = function() return 0.45, 0.64 end, startCity = { map = 1454, name = "Orgrimmar" } })
+        return steps[#steps].text
+    end
+    H.assertEq(Step(DORAS[1], DORAS[2], "Doras"), "Climb up to Doras")
+    H.assertEq(Step(BELOW[1], BELOW[2], "the tower's foot"), "Walk to the tower's foot")
 end
 
 local pass, fail, failures = H.runSuite("GPSOrgTower", tests)

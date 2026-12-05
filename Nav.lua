@@ -2309,8 +2309,13 @@ function Nav.Path(ci, ax, ay, bx, by, opts)
             last = v
         end
     end
+    -- Heights where floors stack (a tower's spiral, a deck over a hall).
+    local zs = {}
+    for v = 1, #keep do
+        if vt[v] and vg[v] then zs[v] = FloorHeight(w, vt[v], vg[v]) end
+    end
     out[#out + 1], out[#out + 2] = bx, by
-    return out, cost, walk[7], jumps, levels, doors
+    return out, cost, walk[7], jumps, levels, doors, zs
 end
 
 -- Probe (dev tools, tests): the tile and floor under a point (exact: its
