@@ -1,0 +1,139 @@
+-- A destination up a tower: the game's marker stands on the ground under
+-- it, so pulses of light climb the beacon's beam (2026-12-05). They are
+-- part of the beacon: none while it is off the screen ("its showing the
+-- chevrons when the beacon isn't in view"), and they run as one endless
+-- stream, fading in at the bottom and out at the top.
+local H = require("Harness")
+
+-- A frame or texture that takes any call; shown state and text kept.
+local function Stub()
+    local o = { shown = true, kids = {}, anims = {} }
+    return setmetatable(o, { __index = function(_, k)
+        if k == "IsShown" or k == "IsVisible" then return function(self) return self.shown end end
+        if k == "Show" then return function(self) self.shown = true end end
+        if k == "Hide" then return function(self) self.shown = false end end
+        if k == "SetShown" then return function(self, v) self.shown = v and true or false end end
+        if k == "GetText" then return function(self) return self.text end end
+        if k == "SetText" then return function(self, v) self.text = v end end
+        if k == "GetCenter" then return function() return 500, 400 end end
+        if k == "GetAlpha" then return function() return 1 end end
+        if k == "GetFrameLevel" then return function() return 1 end end
+        if k == "IsPlaying" then return function() return false end end
+        if k == "GetStringWidth" or k == "GetStringHeight" or k == "GetWidth" or k == "GetHeight" then
+            return function() return 10 end
+        end
+        if k == "CreateAnimationGroup" then
+            return function(self)
+                local g = Stub()
+                g.SetLooping = function(gs, how) gs.looping = how end
+                g.CreateAnimation = function(gs, kind)
+                    local a = Stub()
+                    a.kind = kind
+                    a.SetFromAlpha = function(as, v) as.from = v end
+                    a.SetToAlpha = function(as, v) as.to = v end
+                    a.SetOffset = function(as, x, y) as.dx, as.dy = x, y end
+                    gs.anims[#gs.anims + 1] = a
+                    return a
+                end
+                self.anims[#self.anims + 1] = g
+                return g
+            end
+        end
+        if type(k) == "string" and k:match("^Create") then
+            return function(self)
+                local c = Stub()
+                self.kids[#self.kids + 1] = c
+                return c
+            end
+        end
+        if k == "GetName" or k == "GetChildren" or k == "GetRegions" then return function() return nil end end
+        if k == "AddMaskTexture" then return function(self) self.masked = true end end
+        return function() end
+    end })
+end
+
+local function Load()
+    local env = H.newEnv()
+    local ns = H.newNs(env)
+    env.EasyFind = { _ns = ns, db = {} }
+    local world = { clamped = false, host = Stub() }
+    local climb = { kind = "travel", text = "Climb up the tower to Doras", rise = { top = 62, foot = 36 } }
+    local route = { steps = { climb }, active = 1 }
+    env.CreateFrame = function() return Stub() end
+    env.UIParent = Stub()
+    env.hooksecurefunc = function() end
+    env.IsIndoors = function() return false end
+    env.C_SuperTrack = { IsSuperTrackingUserWaypoint = function() return true end }
+    env.C_Navigation = {
+        GetFrame = function() return world.host end,
+        WasClampedToScreen = function() return world.clamped end,
+        GetDistance = function() return 120 end,
+    }
+    ns.Caps = { forever = true }
+    ns.L = setmetatable({ GPS_UP_FMT = "%s up" }, { __index = function(_, k) return k end })
+    ns.Utils = { PostHook = function() end, AttachDelayedTooltip = function() end }
+    ns.ApplyThemeFill = function() end
+    ns.ClassicTreePiece = function() return nil end
+    ns.GPS = {
+        CurrentRoute = function() return route end,
+        PlayerWorldPos = function() return 1, 1660, -4350 end,
+        DistanceText = function(yd) return ("%d yd"):format(yd) end,
+        ArrowBoxShown = function() return false end,
+    }
+    ns.GPSNav = { TrackHeight = function() return world.height end }
+    ns.GPSArrow = { Guiding = function() return true end }
+    ns.GPSFollow = { AtBuilding = function() return false end }
+    H.loadModule("WorldPin.lua", env, ns)
+    return ns.GPSWorldPin, world
+end
+
+local tests = {}
+
+function tests.inView_theChevronsShowWithTheHeight()
+    local WorldPin = Load()
+    WorldPin:Refresh()
+    H.assertTrue(WorldPin._up:IsShown(), "shown with the beacon")
+    H.assertEq(WorldPin._up.text:GetText(), "26 yd up")
+end
+
+function tests.offTheScreen_noChevrons()
+    local WorldPin, world = Load()
+    WorldPin:Refresh()
+    world.clamped = true
+    WorldPin:Refresh()
+    H.assertFalse(WorldPin._up:IsShown(), "the beacon is at the screen's edge: no chevrons there")
+end
+
+function tests.onTheDeck_noChevrons()
+    local WorldPin, world = Load()
+    world.height = 61
+    WorldPin:Refresh()
+    H.assertFalse(WorldPin._up:IsShown(), "1 yd below the top")
+end
+
+-- Pulses of light up the beam (his pick, 2026-12-05), moved as the wisps
+-- are: one strip slides up one gap a loop under a fixed fade, nothing
+-- faded by animation (the chevrons' alpha restart flashed: "skipping").
+function tests.thePulses_slideOneGapALoop_underAFixedFade()
+    local WorldPin = Load()
+    WorldPin:Refresh()
+    local strip = WorldPin._up.strip
+    H.assertNotNil(strip, "the strip")
+    H.assertEq(#strip.anims, 1, "one motion")
+    local g = strip.anims[1]
+    H.assertEq(g.looping, "REPEAT")
+    H.assertEq(#g.anims, 1, "a slide alone, no fade animated")
+    H.assertEq(g.anims[1].kind, "Translation")
+    H.assertTrue(g.anims[1].dy > 0, "up")
+    local masked, pulses = 0, 0
+    for _, kid in ipairs(strip.kids) do
+        pulses = pulses + 1
+        if kid.masked then masked = masked + 1 end
+        H.assertEq(#kid.anims, 0, "a pulse is not animated on its own")
+    end
+    H.assertTrue(pulses >= 4, "a column of pulses")
+    H.assertEq(masked, pulses, "each under the fixed fade")
+end
+
+local pass, fail, failures = H.runSuite("GPSBeaconUp", tests)
+return { pass = pass, fail = fail, failures = failures }

@@ -267,7 +267,7 @@ local function Steps(from, to, name, before)
           mapPos = function() return 0.45, 0.64 end, startCity = { map = 1454, name = "Orgrimmar" } })
     local texts = {}
     for i = before and 2 or 1, #out do texts[#texts + 1] = out[i].text end
-    return texts, out
+    return texts, out, ns
 end
 
 function tests.theWalkUpTheTower_isAStepToItThenOneUpIt()
@@ -282,6 +282,47 @@ function tests.offTheTowersTop_aStepDownItThenTheRest()
     local landed = { kind = "taxi", text = "Fly to Orgrimmar", arrive = { ci = 1, wx = DORAS[1], wy = DORAS[2], m = 1454, x = 0.45, y = 0.64 } }
     local texts = Steps(DORAS, VALLEY, "the bank", landed)
     H.assertEq(table.concat(texts, " / "), "Go down the flight tower / Walk to the bank")
+end
+
+-- The game's marker stands on the ground under a waypoint, whatever height
+-- it is given (/efd waypointz, 2026-12-05: kept 61.7, moved 0 px): the
+-- beacon marks how far up the step's end is, down to nothing on the deck.
+local function UpYards(ns, player)
+    local fh = assert(io.open(H.Path("WorldPin.lua"), "rb"))
+    local src = fh:read("*a")
+    fh:close()
+    local s = assert(src:find("local function UpYards", 1, true), "UpYards")
+    local e = select(2, assert(src:find("WorldPin._UpYards = UpYards", s, true)))
+    local env = setmetatable({ WorldPin = {}, UP_MIN = 3, ns = { GPSNav = ns.GPSNav,
+        GPS = { PlayerWorldPos = function() return 1, player.x, player.y end } } }, { __index = _G })
+    assert(load(src:sub(s, e), "=WorldPin.lua", "t", env))()
+    return env.WorldPin._UpYards
+end
+
+function tests.upTheTower_theBeaconSaysHowFarUp()
+    local _, out, ns = Steps(VALLEY, DORAS, "Doras")
+    local climb = out[#out]
+    H.assertNotNil(climb.rise, "the climb's heights")
+    H.assertTrue(climb.rise.top > 55 and climb.rise.foot < 45, ("top %s, foot %s"):format(tostring(climb.rise.top), tostring(climb.rise.foot)))
+    local player = { x = CLIMB[1][1], y = CLIMB[1][2] }
+    local Up = UpYards(ns, player)
+    local Nav = ns.GPSNav
+    local first, low, last
+    for i = 2, #CLIMB do
+        local a, b = CLIMB[i - 1], CLIMB[i]
+        local n = math.max(1, math.ceil(math.sqrt((b[1] - a[1]) ^ 2 + (b[2] - a[2]) ^ 2)))
+        for k = 0, n do
+            player.x, player.y = a[1] + (b[1] - a[1]) * k / n, a[2] + (b[2] - a[2]) * k / n
+            Nav.Track(1, player.x, player.y)
+            local up = Up(climb)
+            first = first or up
+            if up then low = math.min(low or up, up) end
+            last = up
+        end
+    end
+    H.assertTrue(first and first >= 20, ("at the foot: %s yd up"):format(tostring(first)))
+    H.assertTrue(low and low < first - 10, ("less as he climbs: %s"):format(tostring(low)))
+    H.assertNil(last, "none on the deck")
 end
 
 function tests.aWalkOnTheLevel_staysOneStep()

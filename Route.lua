@@ -2498,8 +2498,11 @@ local function ClimbPieces(step, from, env, data, before, after)
     local mx, my
     if map and env.mapPos then mx, my = env.mapPos(ci, fxv, fyv, map) end
     local split = mx and at >= CLIMB_SPLIT and path.len - at >= CLIMB_SPLIT and (kind or (up and step.goalName))
+    -- The climb's top and foot heights: the beacon marks how far up it is.
+    local rise = up and { top = path.zs[topV], foot = path.zs[footV] } or nil
     if not split then
         if step.goalName then step.text = sformat(L[CLIMB_WORDS[dir]], step.goalName) end
+        step.rise = rise
         return nil
     end
     local first, rest = {}, {}
@@ -2508,6 +2511,7 @@ local function ClimbPieces(step, from, env, data, before, after)
     first.mapID, first.x, first.y, first.go, first.arrive = map, mx, my, spot, spot
     first.near, first.floor, first.door, first.goalName = nil, nil, nil, nil
     first.climbSplit, rest.climbSplit = true, true
+    first.rise, rest.rise = nil, rise
     if up then
         first.text = L[kind and TOWER_WORDS[kind].to or "GPS_STEP_TO_WAY_UP"]
         if not kind then

@@ -28,6 +28,7 @@ local MEDIA = "Interface\\AddOns\\EasyFind_GPS\\textures\\"
 local TEX_ARROW = "Interface\\AddOns\\EasyFind\\MapSearch\\Images\\arrow-hq"   -- points down as drawn
 local TEX_CORE, TEX_HELIX, TEX_FLARE, TEX_MASK = MEDIA .. "beam_core", MEDIA .. "beam_helix", MEDIA .. "beam_flare", MEDIA .. "beam_mask"
 local TEX_FUNNEL = MEDIA .. "beam_funnel"    -- the calm look's light, narrowing to its foot
+local TEX_PULSE = MEDIA .. "beam_pulse"      -- one soft pulse a tile, wrapping
 local TEX_EMBLEM = MEDIA .. "emblem_mask"      -- the ring and glass, torn and warped
 local TEX_FLAMES = MEDIA .. "emblem_flames"    -- the air around and above its lines
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -56,7 +57,15 @@ local SCALE_DIST = 1000             -- the beam is full size this far away
 local CALM_H, CALM_TOP_W, CALM_CORE_W = 380, 110, 36
 local CALM_EMBLEM = 44
 
-local frame, beam, calm, plate, edge, driver
+-- A destination up a tower: pulses of light climbing the beam over the
+-- emblem, the height left beside it; the game's marker takes no height.
+-- The wisps' way: copies of one pulse slide up one gap a loop under the
+-- beam's fixed fade, no alpha animated (its loop restart flashed).
+local PULSE_W, PULSE_GAP, PULSE_COLUMN, PULSE_SECS, PULSE_FROM = 46, 42, 190, 0.8, 22
+local UP_TAG_X, UP_MIN = 30, 3
+local UP_FLAME = 10   -- the flame look's emblem is bigger: the marks sit this much further out
+
+local frame, beam, calm, plate, edge, driver, up
 local styled          -- the game's own face is hidden under ours
 local since = 0
 local sizeMult = 1
@@ -233,6 +242,11 @@ local function Repaint()
         p.tex:SetVertexColor(c[1], c[2], c[3], p.a)
     end
     for i = 1, #plates do PaintPlate(plates[i]) end
+    if up then
+        local c = colors.arrow
+        up.text:SetTextColor(c[1], c[2], c[3], 1)
+        ns.ApplyThemeFill(up.tag)
+    end
     WorldPin.ApplyPlateBorders()
 end
 
@@ -691,10 +705,71 @@ local function Build(host)
     edge.pulse = pulse
     edge:Hide()
 
+    up = CreateFrame("Frame", nil, frame)
+    up:SetSize(1, 1)
+    up:SetPoint("CENTER", frame, "CENTER", 0, 0)
+    local lift = CreateFrame("Frame", nil, up)
+    lift:SetSize(PULSE_W * 2, PULSE_COLUMN)
+    lift:SetPoint("BOTTOM", up, "CENTER", 0, PULSE_FROM)
+    lift:SetClipsChildren(true)
+    local fadeMask = lift:CreateMaskTexture()
+    fadeMask:SetTexture(TEX_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    fadeMask:SetAllPoints(lift)
+    local copies = math.ceil(PULSE_COLUMN / PULSE_GAP) + 1
+    local strip = CreateFrame("Frame", nil, lift)
+    strip:SetSize(PULSE_W, PULSE_GAP * copies)
+    strip:SetPoint("BOTTOM", lift, "BOTTOM", 0, -PULSE_GAP)
+    for k = 1, copies do
+        local light = strip:CreateTexture(nil, "ARTWORK", nil, 4)
+        light:SetTexture(TEX_PULSE)
+        light:SetBlendMode("ADD")
+        light:SetSize(PULSE_W, PULSE_GAP)
+        light:SetPoint("BOTTOM", strip, "BOTTOM", 0, (k - 1) * PULSE_GAP)
+        Tint(light, "core", 0.9)
+        light:AddMaskTexture(fadeMask)
+    end
+    local climb = strip:CreateAnimationGroup()
+    climb:SetLooping("REPEAT")
+    local slide = climb:CreateAnimation("Translation")
+    slide:SetOffset(0, PULSE_GAP)
+    slide:SetDuration(PULSE_SECS)
+    climb:Play()
+    up.strip = strip
+    local tag = CreateFrame("Frame", nil, up)
+    if ns.CreateRoundedRectBorder then
+        ns.CreateRoundedRectBorder(tag)
+        ns.SetRoundedRectBorderBgAlpha(tag, 0.96)
+        ns.SetRoundedRectBorderEdgeShown(tag, false)
+    end
+    up.look = nil
+    local text = tag:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    text:SetPoint("CENTER")
+    text:SetShadowColor(0, 0, 0, 0)
+    text._efOwnColor = true
+    local c = Colors().arrow
+    text:SetTextColor(c[1], c[2], c[3], 1)
+    if ns.ApplyThemeFill then ns.ApplyThemeFill(tag) end
+    up.tag, up.text = tag, text
+    up:Hide()
+    WorldPin._up = up   -- tests
+
     plate = WorldPin.NewPlate(frame)
     plate:SetPoint("TOP", frame, "CENTER", 0, -44)
     frame:Hide()
 end
+
+-- Yards the step's destination stands above the player: its climb's top
+-- less the floor carried for him (the climb's foot until he is on it).
+local function UpYards(step)
+    local rise = step and step.rise
+    local GPS, Nav = ns.GPS, ns.GPSNav
+    if not (rise and rise.top and GPS and GPS.PlayerWorldPos) then return nil end
+    local ci, px, py = GPS.PlayerWorldPos()
+    local here = Nav and Nav.TrackHeight and Nav.TrackHeight(ci, px, py) or rise.foot
+    local yards = here and rise.top - here
+    return yards and yards >= UP_MIN and yards or nil
+end
+WorldPin._UpYards = UpYards   -- tests
 
 -- ---------------------------------------------------------------------------
 -- The game's own face, hidden under ours
@@ -755,6 +830,7 @@ local function Resize(dist, dt)
         sizeMult = sizeMult + (target - sizeMult) * mmin(1, (dt or THROTTLE) * 2)
         beam:SetScale(sizeMult)
         calm:SetScale(sizeMult)
+        up:SetScale(sizeMult)
     end
 end
 
@@ -850,6 +926,22 @@ local function Update(dt)
     local clamped = C_Navigation and C_Navigation.WasClampedToScreen and C_Navigation.WasClampedToScreen()
     beam:SetShown(not clamped and not still)
     calm:SetShown(not clamped and still)
+    local above = not clamped and UpYards(current)
+    if above and up.look ~= still then
+        up.look = still
+        local out = still and 0 or UP_FLAME
+        up:SetPoint("CENTER", frame, "CENTER", 0, out)
+        up.tag:ClearAllPoints()
+        up.tag:SetPoint("LEFT", up, "CENTER", UP_TAG_X + out, -out)
+    end
+    if above then
+        local shown = sformat(ns.L["GPS_UP_FMT"], ns.GPS.DistanceText(above))
+        if up.text:GetText() ~= shown then
+            up.text:SetText(shown)
+            up.tag:SetSize(up.text:GetStringWidth() + 12, up.text:GetStringHeight() + 8)
+        end
+    end
+    up:SetShown(above and true or false)
     -- The arrow at the character leads the way: none here pointing straight at the spot.
     local led = ns.GPSArrow and ns.GPSArrow:Guiding()
     edge:SetShown(clamped and not led or false)

@@ -265,6 +265,7 @@ L["GPS_STEP_CLIMB_TOWER_FMT"]           = "Поднимитесь на башн�
 L["GPS_STEP_CLIMB_TOWER"]               = "Поднимитесь на башню"
 L["GPS_STEP_DOWN_FLIGHT_TOWER"]         = "Спуститесь с башни полётов"
 L["GPS_STEP_DOWN_ZEPPELIN_TOWER"]       = "Спуститесь с башни дирижаблей"
+L["GPS_UP_FMT"]                         = "%s выше"
 L["GPS_STEP_VIA_FMT"]                   = "%s (через: %s)"
 L["GPS_TARGET_MARK"]                    = "Метка на выбранном НИП"
 L["GPS_TARGET_MARK_TT"]                 = "Рядом с НИП, к которому ведёт маршрут, кнопка выбора цели под стрелкой выбирает его и ставит на него эту метку."
