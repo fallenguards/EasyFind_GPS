@@ -203,28 +203,45 @@ function tests.offTheSpiralsTop_theWalkGoesStraightToDoras()
     H.assertTrue(Length(pts) < 40, ("over the deck: %.0f yd"):format(Length(pts)))
 end
 
--- The step up the tower says so (2026-12-05: "why can't we have steps like..
--- 'Enter and climb tower up to Doras'"); a walk on the level does not.
-function tests.theWalkUpTheTower_saysClimb()
+-- Up the tower: a step to the tower, then one up it (2026-12-05: "why
+-- don't you have steps separated into 'Walk to flight tower.' and 'Climb up
+-- tower to Doras.'"); off its top: a step down it, then the rest.
+local function Steps(from, to, name, before)
     local ns = Load()
     local E = ns._env
     E.GetTime = function() return 0 end
     E.C_Map = { GetMapInfo = function() return { name = "" } end, GetBestMapForUnit = function() return 1454 end }
-    H.loadModule("Locales/enUS.lua", E, ns)
-    H.loadModule("Route.lua", E, ns)
+    for _, f in ipairs({ "Locales/enUS.lua", "Data_Forever.lua", "Route.lua" }) do H.loadModule(f, E, ns) end
     local Route = ns.GPSRoute
-    local function Step(tx, ty, name)
-        local go = { ci = 1, wx = tx, wy = ty, m = 1454, x = 0.45, y = 0.64 }
-        H.assertNotNil(Route.WalkPath(1, VALLEY[1], VALLEY[2], tx, ty), "a way to " .. name)
-        local steps = Route.SplitWalks({ { kind = "travel", text = "Walk to " .. name, goalName = name, mapID = 1454,
-                                           go = go, arrive = go, sec = 30 } },
-            { ci = 1, wx = VALLEY[1], wy = VALLEY[2] }, {},
-            { zoneAt = function() return 1454, "Orgrimmar" end, isCity = function() return true end,
-              mapPos = function() return 0.45, 0.64 end, startCity = { map = 1454, name = "Orgrimmar" } })
-        return steps[#steps].text
-    end
-    H.assertEq(Step(DORAS[1], DORAS[2], "Doras"), "Climb up to Doras")
-    H.assertEq(Step(BELOW[1], BELOW[2], "the tower's foot"), "Walk to the tower's foot")
+    local go = { ci = 1, wx = to[1], wy = to[2], m = 1454, x = 0.45, y = 0.64 }
+    H.assertNotNil(Route.WalkPath(1, from[1], from[2], to[1], to[2]), "a way to " .. name)
+    local steps = { { kind = "travel", text = "Walk to " .. name, goalName = name, mapID = 1454, go = go, arrive = go, sec = 30 } }
+    if before then table.insert(steps, 1, before) end
+    local out = Route.SplitWalks(steps, { ci = 1, wx = from[1], wy = from[2] }, ns.GPSData,
+        { zoneAt = function() return 1454, "Orgrimmar" end, isCity = function() return true end,
+          mapPos = function() return 0.45, 0.64 end, startCity = { map = 1454, name = "Orgrimmar" } })
+    local texts = {}
+    for i = before and 2 or 1, #out do texts[#texts + 1] = out[i].text end
+    return texts, out
+end
+
+function tests.theWalkUpTheTower_isAStepToItThenOneUpIt()
+    local texts, out = Steps(VALLEY, DORAS, "Doras")
+    H.assertEq(table.concat(texts, " / "), "Walk to the flight tower / Climb up the tower to Doras")
+    local foot = out[1].arrive
+    local d = math.sqrt((foot.wx - 1674) ^ 2 + (foot.wy + 4334) ^ 2)
+    H.assertTrue(d < 12, ("the first ends in the tower: %.0f yd from its middle"):format(d))
+end
+
+function tests.offTheTowersTop_aStepDownItThenTheRest()
+    local landed = { kind = "taxi", text = "Fly to Orgrimmar", arrive = { ci = 1, wx = DORAS[1], wy = DORAS[2], m = 1454, x = 0.45, y = 0.64 } }
+    local texts = Steps(DORAS, VALLEY, "the bank", landed)
+    H.assertEq(table.concat(texts, " / "), "Go down the flight tower / Walk to the bank")
+end
+
+function tests.aWalkOnTheLevel_staysOneStep()
+    local texts = Steps(VALLEY, BELOW, "the tower's foot")
+    H.assertEq(table.concat(texts, " / "), "Walk to the tower's foot")
 end
 
 local pass, fail, failures = H.runSuite("GPSOrgTower", tests)

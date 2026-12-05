@@ -1975,7 +1975,7 @@ function Route.SaveWalk(ci, sx, sy, tx, ty, near)
     local w = { ver = KEPT_WALK_VER, ci = ci, sx = sx, sy = sy, tx = tx, ty = ty, near = near, none = not path or nil }
     if path then
         w.pts, w.len, w.time, w.jumps, w.through, w.doors = path.pts, path.len, path.time, path.jumps, path.through, path.doors
-        w.climb = path.climb
+        w.zs = path.zs
     end
     return w
 end
@@ -1985,26 +1985,40 @@ function Route.KeepWalk(w)
     local path = false
     if not w.none then
         path = { pts = w.pts, cum = Cum(w.pts), len = w.len, time = w.time, jumps = w.jumps, through = w.through,
-                 doors = w.doors, climb = w.climb }
+                 doors = w.doors, zs = w.zs }
     end
     KeepPath(WalkKey(w.ci, w.sx, w.sy, w.tx, w.ty, w.near), path)
 end
 
 -- Up (1) or down (-1) a walk goes where floors stack (a tower's spiral),
--- by the heights known along it; nil on the level.
+-- by the heights known at its bends (zs); nil on the level. With it the
+-- bend at the climb's foot (up: where its last rise starts; down: where its
+-- first fall ends) and the one at its top.
 local CLIMB_MIN = 12   -- yards: about two storeys
-local function Climb(zs, n)
-    local first, last, low
+local CLIMB_GAP = 30   -- yards at most between two heights known on one climb
+local function Climb(zs, n, cum)
+    local first, last, low, fv, lv
     for v = 1, zs and n or 0 do
         local z = zs[v]
         if z then
             first, last, low = first or z, z, low and math.min(low, z) or z
+            fv, lv = fv or v, v
         end
     end
     if not last then return nil end
-    if last - low >= CLIMB_MIN then return 1 end
-    if first - last >= CLIMB_MIN then return -1 end
-    return nil
+    local dir = (last - low >= CLIMB_MIN and 1) or (first - last >= CLIMB_MIN and -1) or nil
+    if not dir then return nil end
+    local top = dir == 1 and lv or fv
+    local foot, z = top, zs[top]
+    local by = dir == 1 and -1 or 1
+    for v = top + by, dir == 1 and 1 or n, by do
+        local zv = zs[v]
+        if zv then
+            if zv > z + 1 or math.abs(cum[v] - cum[foot]) > CLIMB_GAP then break end
+            foot, z = v, zv
+        end
+    end
+    return dir, foot, top
 end
 
 -- A walk's way on foot: { pts (world yards, x y pairs), cum[vertex] (yards
@@ -2013,8 +2027,8 @@ end
 -- ledge x, y and its height h), through (each named floor it enters: at,
 -- x, y, en its English name, name the client's), doors (from: whether it
 -- sets out under a roof; each place it comes out into the open or goes
--- in: at, x, y, inside = under a roof from there on), climb (1 up, -1
--- down where floors stack: Climb) },
+-- in: at, x, y, inside = under a roof from there on), zs (each bend's
+-- height where floors stack: Climb) },
 -- false when no way leads there, nil without walking data for ci. lazy:
 -- nil too when it is not drawn yet; the planner draws, everything else
 -- asks lazily and is told when it is there (the shown route's own ways
@@ -2064,7 +2078,7 @@ function Route.WalkPath(ci, sx, sy, tx, ty, lazy, near, ghost)
                 end
             end
             path = { pts = pts, cum = cum, len = cum[#cum], time = time or cum[#cum], jumps = list, through = through,
-                     doors = roof, climb = Climb(zs, #pts / 2) }
+                     doors = roof, zs = zs and next(zs) and zs or nil }
         else
             path = false
         end
@@ -2098,11 +2112,12 @@ end
 -- walk is then followed and drawn without a search of its own.
 local function KeepStretch(ci, path, from, stop, sx, sy, ex, ey, near)
     local pts, cum = path.pts, path.cum
-    local out, ocum = { sx, sy }, { 0 }
+    local out, ocum, zs = { sx, sy }, { 0 }, path.zs and {} or nil
     for v = 1, #pts / 2 do
         if cum[v] > from and cum[v] < stop then
             out[#out + 1], out[#out + 2] = pts[2 * v - 1], pts[2 * v]
             ocum[#ocum + 1] = cum[v] - from
+            if zs then zs[#ocum] = path.zs[v] end
         end
     end
     out[#out + 1], out[#out + 2] = ex, ey
@@ -2133,7 +2148,7 @@ local function KeepStretch(ci, path, from, stop, sx, sy, ex, ey, near)
     end
     KeepPath(WalkKey(ci, sx, sy, ex, ey, near), { pts = out, cum = ocum, len = stop - from,
                                              time = path.time * (stop - from) / mmax(1, path.len), jumps = jumps,
-                                             through = through, doors = doors })
+                                             through = through, doors = doors, zs = zs and next(zs) and zs or nil })
 end
 
 -- Walks, zone by zone
@@ -2438,17 +2453,86 @@ local function SewerPieces(step, from, env)
 end
 
 local CLIMB_WORDS = { [1] = "GPS_STEP_CLIMB_FMT", [-1] = "GPS_STEP_DESCEND_FMT" }
+local CLIMB_SPLIT = 15    -- yards walked on each side of a climb's foot before it is a step of its own
+local TOWER_YD = 15       -- a flight point this near a climb's top: the flight tower
+local ZEPPELINS = { zeppelin = true, skyship = true }
+local RIDES_FROM_TOP = { taxi = true, zeppelin = true, skyship = true }
+local TOWER_WORDS = {
+    flight = { to = "GPS_STEP_TO_FLIGHT_TOWER", down = "GPS_STEP_DOWN_FLIGHT_TOWER" },
+    zeppelin = { to = "GPS_STEP_TO_ZEPPELIN_TOWER", down = "GPS_STEP_DOWN_ZEPPELIN_TOWER" },
+}
 
--- A walk to the destination up or down stacked floors says so: "Climb up
--- to Doras", not "Walk to Doras" (his flight master atop Orgrimmar's tower).
-local function ClimbWords(step, from)
-    if not step.goalName or step.fly then return end
+local function TowerKind(ci, x, y, data, ride)
+    if ride then return "zeppelin" end
+    for _, n in pairs(data and data.nodes or {}) do
+        if n.ci == ci and n.wx and (n.wx - x) ^ 2 + (n.wy - y) ^ 2 <= TOWER_YD * TOWER_YD then return "flight" end
+    end
+    return nil
+end
+
+-- A walk up or down stacked floors says so, as two steps where it has a
+-- foot: "Walk to the flight tower", "Climb up the tower to Doras"; off the
+-- top, "Go down the flight tower", then the rest (2026-12-05, Doras
+-- atop Orgrimmar's tower). Up only to the destination or onto a ride from
+-- the top; a climb not known as a tower splits only to the destination.
+-- before, after: the steps either side.
+local function ClimbPieces(step, from, env, data, before, after)
+    if step.climbSplit or step.fly then return nil end
     local ci, fx, fy = PointWorld(from)
     local ci2, tx, ty = PointWorld(step.go or step.arrive)
-    if not (ci and ci == ci2) then return end
+    if not (ci and ci == ci2) then return nil end
     local path = KeptWalk(ci, fx, fy, tx, ty, step.near)
-    local key = path and CLIMB_WORDS[path.climb]
-    if key then step.text = sformat(ns.L[key], step.goalName) end
+    if not path then return nil end
+    local pts = path.pts
+    local dir, footV, topV = Climb(path.zs, #pts / 2, path.cum)
+    if not dir then return nil end
+    local L = ns.L
+    local up = dir == 1
+    local beside = up and after or (not up and before) or nil
+    local ride = beside and RIDES_FROM_TOP[beside.kind] and beside.kind or nil
+    if up and not (step.goalName or ride) then return nil end
+    local kind = TowerKind(ci, pts[2 * topV - 1], pts[2 * topV], data, ride and ZEPPELINS[ride])
+    local at = path.cum[footV]
+    local fxv, fyv = pts[2 * footV - 1], pts[2 * footV]
+    local map = env.zoneAt and env.zoneAt(ci, fxv, fyv)
+    local mx, my
+    if map and env.mapPos then mx, my = env.mapPos(ci, fxv, fyv, map) end
+    local split = mx and at >= CLIMB_SPLIT and path.len - at >= CLIMB_SPLIT and (kind or (up and step.goalName))
+    if not split then
+        if step.goalName then step.text = sformat(L[CLIMB_WORDS[dir]], step.goalName) end
+        return nil
+    end
+    local first, rest = {}, {}
+    for key, value in pairs(step) do first[key], rest[key] = value, value end
+    local spot = { ci = ci, wx = fxv, wy = fyv, m = map, x = mx, y = my }
+    first.mapID, first.x, first.y, first.go, first.arrive = map, mx, my, spot, spot
+    first.near, first.floor, first.door, first.goalName = nil, nil, nil, nil
+    first.climbSplit, rest.climbSplit = true, true
+    if up then
+        first.text = L[kind and TOWER_WORDS[kind].to or "GPS_STEP_TO_WAY_UP"]
+        if not kind then
+            rest.text = sformat(L["GPS_STEP_CLIMB_FMT"], step.goalName)
+        elseif step.goalName then
+            rest.text = sformat(L["GPS_STEP_CLIMB_TOWER_FMT"], step.goalName)
+        else
+            rest.text = L["GPS_STEP_CLIMB_TOWER"]
+        end
+    else
+        first.text = L[TOWER_WORDS[kind].down]
+    end
+    first.jumps, rest.jumps = nil, nil
+    for _, j in ipairs(path.jumps or {}) do
+        local piece = j.at < at and first or rest
+        piece.jumps = piece.jumps or {}
+        piece.jumps[#piece.jumps + 1] = j
+    end
+    if step.sec then
+        first.sec = step.sec * at / mmax(1, path.len)
+        rest.sec = step.sec - first.sec
+    end
+    KeepStretch(ci, path, 0, at, fx, fy, fxv, fyv, nil)
+    KeepStretch(ci, path, at, path.len, fxv, fyv, tx, ty, step.near)
+    return { first, rest }
 end
 
 -- The grid's settings for a trip from continent ci, which every plan sets
@@ -2491,11 +2575,16 @@ function Route.SplitWalks(steps, start, data, env)
         local pieces
         -- A ghost's walk to its corpse stays one step, from where it released.
         if Walked(step) and not step.corpse then pieces = WalkPieces(step, from, data, env, first) end
-        for _, piece in ipairs(pieces or { step }) do
+        pieces = pieces or { step }
+        for n, piece in ipairs(pieces) do
             local sewer = Walked(piece) and not piece.corpse and SewerPieces(piece, from, env)
+            local at = from
             for k, p in ipairs(sewer or { piece }) do
-                if p.arrive == step.arrive then ClimbWords(p, k > 1 and sewer[k - 1].arrive or from) end
-                out[#out + 1] = p
+                local climb = Walked(p) and not p.corpse
+                    and ClimbPieces(p, at, env, data, n == 1 and k == 1 and steps[i - 1] or nil,
+                                    p.arrive == step.arrive and steps[i + 1] or nil)
+                for _, c in ipairs(climb or { p }) do out[#out + 1] = c end
+                at = p.arrive
             end
             from = piece.arrive
         end
