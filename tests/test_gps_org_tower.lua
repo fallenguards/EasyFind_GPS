@@ -304,6 +304,12 @@ function tests.upTheTower_theBeaconSaysHowFarUp()
     local climb = out[#out]
     H.assertNotNil(climb.rise, "the climb's heights")
     H.assertTrue(climb.rise.top > 55 and climb.rise.foot < 45, ("top %s, foot %s"):format(tostring(climb.rise.top), tostring(climb.rise.foot)))
+    -- A route kept through a reload from before the marks: split again, its heights come back.
+    climb.rise = nil
+    ns.GPSRoute.SplitWalks(out, { ci = 1, wx = VALLEY[1], wy = VALLEY[2] }, ns.GPSData,
+        { zoneAt = function() return 1454, "Orgrimmar" end, isCity = function() return true end,
+          mapPos = function() return 0.45, 0.64 end, startCity = { map = 1454, name = "Orgrimmar" } })
+    H.assertNotNil(climb.rise, "a kept route's climb gets its heights")
     local player = { x = CLIMB[1][1], y = CLIMB[1][2] }
     local Up = UpYards(ns, player)
     local Nav = ns.GPSNav

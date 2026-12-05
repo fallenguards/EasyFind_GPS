@@ -2477,7 +2477,7 @@ end
 -- the top; a climb not known as a tower splits only to the destination.
 -- before, after: the steps either side.
 local function ClimbPieces(step, from, env, data, before, after)
-    if step.climbSplit or step.fly then return nil end
+    if step.fly then return nil end
     local ci, fx, fy = PointWorld(from)
     local ci2, tx, ty = PointWorld(step.go or step.arrive)
     if not (ci and ci == ci2) then return nil end
@@ -2486,6 +2486,11 @@ local function ClimbPieces(step, from, env, data, before, after)
     local pts = path.pts
     local dir, footV, topV = Climb(path.zs, #pts / 2, path.cum)
     if not dir then return nil end
+    -- Cut already (a route kept through a reload): its heights only.
+    if step.climbSplit then
+        if dir == 1 and not step.rise then step.rise = { top = path.zs[topV], foot = path.zs[footV] } end
+        return nil
+    end
     local L = ns.L
     local up = dir == 1
     local beside = up and after or (not up and before) or nil
