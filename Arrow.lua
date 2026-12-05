@@ -69,20 +69,28 @@ Arrow._Spread = Spread   -- the dev probe
 -- which the walk turns more than a right angle from the stretch walked: a
 -- spiral's next loop lies right over the player 25 yd on, and the arrow
 -- pointed behind him up Orgrimmar's tower (2026-12-05). A bend within
--- ROUNDED yards counts as rounded.
+-- ROUNDED yards counts as rounded. Past the next bend where the line there
+-- cannot be walked (across a stairwell), the bend.
 local ROUNDED = 1.5
-local function Ahead(path, along, seg)
+local function Ahead(path, along, seg, ci, px, py)
     local pts, cum = path.pts, path.cum
     local n, s = #pts / 2, seg
     while s < n - 1 and cum[s + 1] < along + ROUNDED do s = s + 1 end
     local hx, hy = pts[2 * s + 1] - pts[2 * s - 1], pts[2 * s + 2] - pts[2 * s]
+    local ax, ay, at
     for v = s + 1, n - 1 do
         if cum[v] >= along + AHEAD then break end
         if (pts[2 * v + 1] - pts[2 * v - 1]) * hx + (pts[2 * v + 2] - pts[2 * v]) * hy < 0 then
-            return pts[2 * v - 1], pts[2 * v]
+            ax, ay, at = pts[2 * v - 1], pts[2 * v], cum[v]
+            break
         end
     end
-    return ns.GPSFollow.PointAt(path, along + AHEAD, seg)
+    if not ax then
+        at = along + AHEAD
+        ax, ay = ns.GPSFollow.PointAt(path, at, seg)
+    end
+    if s < n and at > cum[s + 1] and not Clear(ci, px, py, ax, ay) then return pts[2 * s + 1], pts[2 * s + 2] end
+    return ax, ay
 end
 
 -- Where the arrow points from where the player stands, and the yards left,
@@ -105,7 +113,7 @@ local function Aim()
     if left <= f.straight * NEAR_STRAIGHT and Spread(path, f.seg, px, py, f.tx, f.ty, f.straight) <= WIGGLE then
         return px, py, f.tx, f.ty, left
     end
-    local ax, ay = Ahead(path, f.along, f.seg)
+    local ax, ay = Ahead(path, f.along, f.seg, f.ci, px, py)
     -- Beside the walk: alongside it, up to LANE out, closing in on the
     -- last stretch so the spot itself is reached.
     local keep = f.off > 0.5 and mmin(1, LANE / f.off) * mmax(0, mmin(1, (left - AHEAD) / AHEAD)) or 0
