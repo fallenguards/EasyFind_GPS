@@ -62,7 +62,8 @@ local CALM_EMBLEM = 44
 -- The wisps' way: copies of one pulse slide up one gap a loop under the
 -- beam's fixed fade, no alpha animated (its loop restart flashed).
 local PULSE_W, PULSE_GAP, PULSE_COLUMN, PULSE_SECS, PULSE_FROM = 46, 42, 190, 0.8, 22
-local UP_TAG_X, UP_MIN = 30, 3
+local UP_MIN = 3
+local PLATE_UNDER = 44   -- the plate's top under the beacon's middle
 local UP_FLAME = 10   -- the flame look's emblem is bigger: the marks sit this much further out
 
 local frame, beam, calm, plate, edge, driver, up
@@ -242,11 +243,6 @@ local function Repaint()
         p.tex:SetVertexColor(c[1], c[2], c[3], p.a)
     end
     for i = 1, #plates do PaintPlate(plates[i]) end
-    if up then
-        local c = colors.arrow
-        up.text:SetTextColor(c[1], c[2], c[3], 1)
-        ns.ApplyThemeFill(up.tag)
-    end
     WorldPin.ApplyPlateBorders()
 end
 
@@ -735,26 +731,16 @@ local function Build(host)
     slide:SetDuration(PULSE_SECS)
     climb:Play()
     up.strip, up.lift = strip, lift
-    local tag = CreateFrame("Frame", nil, up)
-    if ns.CreateRoundedRectBorder then
-        ns.CreateRoundedRectBorder(tag)
-        ns.SetRoundedRectBorderBgAlpha(tag, 0.96)
-        ns.SetRoundedRectBorderEdgeShown(tag, false)
-    end
     up.look = nil
-    local text = tag:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    text:SetPoint("CENTER")
-    text:SetShadowColor(0, 0, 0, 0)
-    text._efOwnColor = true
-    local c = Colors().arrow
-    text:SetTextColor(c[1], c[2], c[3], 1)
-    if ns.ApplyThemeFill then ns.ApplyThemeFill(tag) end
-    up.tag, up.text = tag, text
     up:Hide()
     WorldPin._up = up   -- tests
 
     plate = WorldPin.NewPlate(frame)
-    plate:SetPoint("TOP", frame, "CENTER", 0, -44)
+    plate:SetPoint("TOP", frame, "CENTER", 0, -PLATE_UNDER)
+    -- The height left, a plate as the step's: under the beacon, under its
+    -- plate when that shows; not scaled with the beam, as the plate is not.
+    up.tag = WorldPin.NewPlate(frame)
+    up.tag:Hide()
     frame:Hide()
 end
 
@@ -861,7 +847,7 @@ local function PlacePlate(at)
     plate:ClearAllPoints()
     if at == "above" then plate:SetPoint("BOTTOM", frame, "CENTER", 0, 34)
     elseif at == "below" then plate:SetPoint("TOP", frame, "CENTER", 0, -34)
-    else plate:SetPoint("TOP", frame, "CENTER", 0, -44) end
+    else plate:SetPoint("TOP", frame, "CENTER", 0, -PLATE_UNDER) end
 end
 
 -- A waypoint carries no floor: indoors, a spot in a building with no map
@@ -939,22 +925,15 @@ local function Update(dt)
     local above = not clamped and UpYards(current)
     if above and up.look ~= still then
         up.look = still
-        local out = still and 0 or UP_FLAME
-        up:SetPoint("CENTER", frame, "CENTER", 0, out)
-        up.tag:ClearAllPoints()
-        up.tag:SetPoint("LEFT", up, "CENTER", UP_TAG_X + out, -out)
+        up:SetPoint("CENTER", frame, "CENTER", 0, still and 0 or UP_FLAME)
     end
-    if above then
-        local shown = sformat(ns.L["GPS_UP_FMT"], ns.GPS.DistanceText(above))
-        if up.text:GetText() ~= shown then
-            up.text:SetText(shown)
-            up.tag:SetSize(up.text:GetStringWidth() + 12, up.text:GetStringHeight() + 8)
-        end
-    end
-    up:SetShown(above and true or false)
     -- Each switched off in the GPS settings on its own.
-    up.lift:SetShown(not (db and db.gpsBeaconRise == false))
-    up.tag:SetShown(not (db and db.gpsBeaconHeight == false))
+    up:SetShown((above and not (db and db.gpsBeaconRise == false)) and true or false)
+    local tagged = above and not (db and db.gpsBeaconHeight == false)
+    up.tag:SetShown(tagged and true or false)
+    if tagged then
+        WorldPin.FillPlate(up.tag, sformat(ns.L["GPS_UP_FMT"], ns.GPS.DistanceText(above)))
+    end
     -- The arrow at the character leads the way: none here pointing straight at the spot.
     local led = ns.GPSArrow and ns.GPSArrow:Guiding()
     edge:SetShown(clamped and not led or false)
@@ -985,6 +964,14 @@ local function Update(dt)
     if not led then text, line, trip, note = WorldPin.PlateLines(route, d) end
     plate:SetShown(text ~= nil)
     if text then WorldPin.FillPlate(plate, text, line, trip, note) end
+    -- The height under the beacon, under its plate when that shows.
+    local under = plate:IsShown() and plate or false
+    if up.tag:IsShown() and up.tag.under ~= under then
+        up.tag.under = under
+        up.tag:ClearAllPoints()
+        if under then up.tag:SetPoint("TOP", plate, "BOTTOM", 0, -4)
+        else up.tag:SetPoint("TOP", frame, "CENTER", 0, -PLATE_UNDER) end
+    end
     Resize(d, dt or THROTTLE)
 end
 

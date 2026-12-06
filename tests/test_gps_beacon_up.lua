@@ -94,7 +94,12 @@ function tests.inView_theChevronsShowWithTheHeight()
     local WorldPin = Load()
     WorldPin:Refresh()
     H.assertTrue(WorldPin._up:IsShown(), "shown with the beacon")
-    H.assertEq(WorldPin._up.text:GetText(), "26 yd up")
+    -- A plate as the step's (2026-12-05: "why doesnt it match ... our blurbs").
+    H.assertTrue(WorldPin._up.tag:IsShown())
+    H.assertEq(WorldPin._up.tag.text:GetText(), "26 yd up")
+    local plated = false
+    for _, p in ipairs(WorldPin._plates) do plated = plated or p == WorldPin._up.tag end
+    H.assertTrue(plated, "painted with the plates on a theme change")
 end
 
 function tests.offTheScreen_noChevrons()
@@ -102,7 +107,8 @@ function tests.offTheScreen_noChevrons()
     WorldPin:Refresh()
     world.clamped = true
     WorldPin:Refresh()
-    H.assertFalse(WorldPin._up:IsShown(), "the beacon is at the screen's edge: no chevrons there")
+    H.assertFalse(WorldPin._up:IsShown(), "the beacon is at the screen's edge: no pulses there")
+    H.assertFalse(WorldPin._up.tag:IsShown(), "nor its height")
 end
 
 function tests.onTheDeck_noChevrons()
@@ -110,6 +116,7 @@ function tests.onTheDeck_noChevrons()
     world.height = 61
     WorldPin:Refresh()
     H.assertFalse(WorldPin._up:IsShown(), "1 yd below the top")
+    H.assertFalse(WorldPin._up.tag:IsShown())
 end
 
 -- Pulses of light up the beam (his pick, 2026-12-05), moved as the wisps
@@ -140,14 +147,14 @@ end
 function tests.thePulsesOff_theTagStays()
     local WorldPin = Load({ gpsBeaconRise = false })
     WorldPin:Refresh()
-    H.assertFalse(WorldPin._up.lift:IsShown(), "no pulses")
-    H.assertTrue(WorldPin._up.tag:IsShown(), "the height still beside it")
+    H.assertFalse(WorldPin._up:IsShown(), "no pulses")
+    H.assertTrue(WorldPin._up.tag:IsShown(), "the height still under the beacon")
 end
 
 function tests.theTagOff_thePulsesStay()
     local WorldPin = Load({ gpsBeaconHeight = false })
     WorldPin:Refresh()
-    H.assertTrue(WorldPin._up.lift:IsShown())
+    H.assertTrue(WorldPin._up:IsShown())
     H.assertFalse(WorldPin._up.tag:IsShown())
 end
 
