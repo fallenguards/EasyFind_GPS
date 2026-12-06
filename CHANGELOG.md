@@ -4,6 +4,26 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.14.0] - 2026-12-06
+
+### Added
+- **Hearthstone suggestion**: routes no longer include your Hearthstone. When it would get you there faster, a line under the route suggests it, with an X to put it away. To stop these suggestions, toggle off Suggest the Hearthstone when faster in the GPS settings
+- **Climbing towers**: a climb is a step of its own, such as walking to Orgrimmar's flight tower and then up it, or down it first when you start on top. The arrow follows the tower's spiral ramp
+- **The beacon on a climb**: when a place is up high, pulses of light climb the beacon and a label under it says how far up, like "26 yd up"
+- **Beacon settings**: the GPS settings have Beacon size, Beacon pulses for places above and Beacon height tag, to resize the beacon or toggle off its pulses or its height tag
+
+### Changed
+- **Arriving**: the route clears 3 seconds after you arrive, and waits while you hover the arrival line
+- **Teleports**: routes take a teleport whenever it gets you there faster, even one landing close by. A mage's teleport is planned only with a Rune of Teleportation where the game needs one
+- **Floors**: on towers and other places with floors above each other, the arrow and the step list follow the floor you are on
+- **Plate text**: the text on the arrow's and the beacon's plates is gold like the arrow
+
+### Fixed
+- **Search on the map's GPS page**: its list shows icons and each place's map, and scrolls, like the GPS window's
+- **GPS window search**: lists the places the map's search finds for the same words, plus its boats and zeppelins
+
+---
+
 ## [1.13.0] - 2026-12-04
 
 ### Changed
