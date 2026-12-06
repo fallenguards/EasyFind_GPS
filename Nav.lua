@@ -2047,6 +2047,18 @@ local function FloorHeight(w, t, g)
     return Floors.Height(w.ci, t.key, cc, g - U16(t.cf, cc + 1))
 end
 
+-- Whether floors stack in the square under (x, y): a tower over its ramp,
+-- a deck over a hall.
+function Nav.Stacked(ci, x, y)
+    local w = World(ci)
+    if not w then return false end
+    local key, sx, sy = TileOf(x, y)
+    local t = Tile(w, key)
+    if not t then return false end
+    local c = mfloor((x - sx) / w.cell) * w.N + mfloor((y - sy) / w.cell)
+    return U16(t.cf, c + 2) - U16(t.cf, c + 1) > 1
+end
+
 -- The height of the floor carried for the player at (x, y), where floors
 -- stack there; nil elsewhere or when the floor is not carried.
 function Nav.TrackHeight(ci, x, y)

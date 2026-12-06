@@ -273,9 +273,16 @@ end
 function tests.theWalkUpTheTower_isAStepToItThenOneUpIt()
     local texts, out = Steps(VALLEY, DORAS, "Doras")
     H.assertEq(table.concat(texts, " / "), "Walk to the flight tower / Climb up the tower to Doras")
+    -- At the way in he walked through (his floortrack, 18:21:31: the first
+    -- square with floors over it), not the ramp's first bend in the
+    -- tower's middle, where the game's marker stood (snip 190124).
     local foot = out[1].arrive
-    local d = math.sqrt((foot.wx - 1674) ^ 2 + (foot.wy + 4334) ^ 2)
-    H.assertTrue(d < 12, ("the first ends in the tower: %.0f yd from its middle"):format(d))
+    local d = math.sqrt((foot.wx - 1664.0) ^ 2 + (foot.wy + 4347.5) ^ 2)
+    H.assertTrue(d < 5, ("the first ends at the way in: %.1f yd off it (%.1f, %.1f)"):format(d, foot.wx, foot.wy))
+    -- A route kept from the first cut (its step ended in the tower's middle) is planned again.
+    local Route = select(3, Steps(VALLEY, BELOW, "x")).GPSRoute
+    H.assertFalse(Route.StaleClimbs(out), "cut by the rule now")
+    H.assertTrue(Route.StaleClimbs({ { climbSplit = true }, { climbSplit = true } }), "cut by the first rule")
 end
 
 function tests.offTheTowersTop_aStepDownItThenTheRest()

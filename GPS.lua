@@ -7830,7 +7830,8 @@ loginFrame:SetScript("OnEvent", function(self, event, unit, _, spellID)
     if not route then return end
     -- One planned long ago is weighed once the player is in the world.
     if (time() - (route.t or 0)) > ROUTE_MAX_AGE then GPS.oldRoute = route end
-    route.replan = GPS.LiftsChanged(route) or nil
+    route.replan = GPS.LiftsChanged(route)
+        or (ns.GPSRoute and ns.GPSRoute.StaleClimbs and ns.GPSRoute.StaleClimbs(route.steps)) or nil
     StartTicker()
     -- The arrow, beacon and minimap line start for it now: the plan below
     -- refreshes them only if the planner is free, and at login it may not

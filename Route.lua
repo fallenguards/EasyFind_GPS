@@ -1962,7 +1962,7 @@ end
 -- Floors.lua, the Walk files' sizes; tests/test_kept_walk_rules.lua holds
 -- it to them): a change there finds kept walks again, in development too
 -- (a walk out of a mine came back straight after its fix, 2026-11-25).
-local KEPT_WALK_RULES = "24ee8dbd"
+local KEPT_WALK_RULES = "71c24b48"
 local KEPT_WALK_VER
 do
     local Meta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
@@ -2454,6 +2454,9 @@ end
 
 local CLIMB_WORDS = { [1] = "GPS_STEP_CLIMB_FMT", [-1] = "GPS_STEP_DESCEND_FMT" }
 local CLIMB_SPLIT = 15    -- yards walked on each side of a climb's foot before it is a step of its own
+-- The rule pieces are cut by: a route kept from an older one is planned again.
+local CLIMB_RULE = 2
+local ENTRY_MAX = 60      -- yards from a climb's foot looked along for the way in
 local TOWER_YD = 15       -- a flight point this near a climb's top: the flight tower
 local ZEPPELINS = { zeppelin = true, skyship = true }
 local RIDES_FROM_TOP = { taxi = true, zeppelin = true, skyship = true }
@@ -2491,14 +2494,37 @@ local function ClimbPieces(step, from, env, data, before, after)
         if dir == 1 and not step.rise then step.rise = { top = path.zs[topV], foot = path.zs[footV] } end
         return nil
     end
+    local cum = path.cum
+    local function PointAlong(along)
+        local s = 1
+        while s < #pts / 2 - 1 and cum[s + 1] < along do s = s + 1 end
+        local l = cum[s + 1] - cum[s]
+        local f = l > 0 and math.min(1, math.max(0, (along - cum[s]) / l)) or 0
+        return pts[2 * s - 1] + f * (pts[2 * s + 1] - pts[2 * s - 1]), pts[2 * s] + f * (pts[2 * s + 2] - pts[2 * s])
+    end
     local L = ns.L
     local up = dir == 1
     local beside = up and after or (not up and before) or nil
     local ride = beside and RIDES_FROM_TOP[beside.kind] and beside.kind or nil
     if up and not (step.goalName or ride) then return nil end
     local kind = TowerKind(ci, pts[2 * topV - 1], pts[2 * topV], data, ride and ZEPPELINS[ride])
-    local at = path.cum[footV]
-    local fxv, fyv = pts[2 * footV - 1], pts[2 * footV]
+    -- The step to the tower ends at its way in, not at the ramp's first
+    -- bend inside (the game's marker stood in the tower's middle): from the
+    -- foot outward, the last square floors stack over. Down, the way out.
+    local at = cum[footV]
+    local Nav = ns.GPSNav
+    if Nav and Nav.Stacked then
+        local by = up and -1 or 1
+        local stop = up and math.max(0, at - ENTRY_MAX) or math.min(path.len, at + ENTRY_MAX)
+        local a = at
+        while (up and a - 1 >= stop) or (not up and a + 1 <= stop) do
+            local x, y = PointAlong(a + by)
+            if not Nav.Stacked(ci, x, y) then break end
+            a = a + by
+        end
+        at = a
+    end
+    local fxv, fyv = PointAlong(at)
     local map = env.zoneAt and env.zoneAt(ci, fxv, fyv)
     local mx, my
     if map and env.mapPos then mx, my = env.mapPos(ci, fxv, fyv, map) end
@@ -2515,7 +2541,7 @@ local function ClimbPieces(step, from, env, data, before, after)
     local spot = { ci = ci, wx = fxv, wy = fyv, m = map, x = mx, y = my }
     first.mapID, first.x, first.y, first.go, first.arrive = map, mx, my, spot, spot
     first.near, first.floor, first.door, first.goalName = nil, nil, nil, nil
-    first.climbSplit, rest.climbSplit = true, true
+    first.climbSplit, rest.climbSplit = CLIMB_RULE, CLIMB_RULE
     first.rise, rest.rise = nil, rise
     if up then
         first.text = L[kind and TOWER_WORDS[kind].to or "GPS_STEP_TO_WAY_UP"]
@@ -2542,6 +2568,15 @@ local function ClimbPieces(step, from, env, data, before, after)
     KeepStretch(ci, path, 0, at, fx, fy, fxv, fyv, nil)
     KeepStretch(ci, path, at, path.len, fxv, fyv, tx, ty, step.near)
     return { first, rest }
+end
+
+-- Steps cut by an older climb rule: the route is planned again.
+function Route.StaleClimbs(steps)
+    for i = 1, steps and #steps or 0 do
+        local cut = steps[i].climbSplit
+        if cut and cut ~= CLIMB_RULE then return true end
+    end
+    return false
 end
 
 -- The grid's settings for a trip from continent ci, which every plan sets
