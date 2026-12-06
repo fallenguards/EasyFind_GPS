@@ -7541,6 +7541,17 @@ do
                 end)
         end
         Switch("gpsArrow", L["GPS_ARROW"], L["GPS_ARROW_TT"], Refresh)
+        -- The beacon's size (a player's ask, 2026-12-05), and its marks for an end up a tower.
+        Add("beaconSize", L["GPS_BEACON_SIZE"], nil, { kind = "slider", tooltip = L["GPS_BEACON_SIZE_TT"],
+            min = 50, max = 200, step = 10,
+            get = function() local d = DB() return d and d.gpsBeaconScale or 100 end,
+            set = function(v)
+                local d = DB()
+                if d then d.gpsBeaconScale = (v ~= 100) and v or nil end
+                Refresh()
+            end })
+        Switch("gpsBeaconRise", L["GPS_BEACON_RISE"], L["GPS_BEACON_RISE_TT"], Refresh)
+        Switch("gpsBeaconHeight", L["GPS_BEACON_HEIGHT"], L["GPS_BEACON_HEIGHT_TT"], Refresh)
         Check("gpsArrowBox", L["GPS_PLATE_SHOWN"], L["GPS_PLATE_SHOWN_TT"], GPS.ArrowBoxShown, GPS.SetArrowBox)
         for _, line in ipairs(GPS.BOX_LINES) do
             Check(line.key, line.label, nil, function() return GPS.BoxLineShown(line.key) end,
@@ -7655,6 +7666,8 @@ do
             local c = r.control
             if c.kind == "choice" then
                 Put(kit.Choice(page, r.label, c.choices, c.get, c.set, c.tooltip, c.default), gap or -4)
+            elseif c.kind == "slider" then
+                Put(kit.Stepper(page, r.label, c.min, c.max, c.step, c.get, c.set, c.tooltip), gap or -4)
             else
                 Put(kit.Checkbox(page, r.label, c.get, c.set, c.tooltip), gap)
             end
@@ -7680,7 +7693,7 @@ do
         -- In a section: its dropdowns together, then its switches.
         Ticks(L["GPS_AVOID"], avoid, L["GPS_AVOID_TT"])
         Place("click")
-        for _, key in ipairs({ "gpsDangerWarn", "gpsZoneSteps", "arriveAnyFloor", "autoFly" }) do Place(key) end
+        for _, key in ipairs({ "gpsDangerWarn", "gpsHearthTip", "gpsZoneSteps", "arriveAnyFloor", "autoFly" }) do Place(key) end
 
         Section(L["GPS_SEC_LINE"])
         for _, key in ipairs({ "line", "miniLine", "miniDot" }) do Place(key) end
@@ -7735,11 +7748,11 @@ do
         PaintSwatches()
 
         Section(L["GPS_SEC_ARROW"])
-        for _, key in ipairs({ "gpsTargetMark", "beacon", "units" }) do Place(key) end
+        for _, key in ipairs({ "gpsTargetMark", "beacon", "beaconSize", "units" }) do Place(key) end
         local lines = {}
         for i, line in ipairs(GPS.BOX_LINES) do lines[i] = line.key end
         Ticks(L["GPS_BOX_LINES"], lines)
-        for _, key in ipairs({ "gpsArrow", "gpsArrowBox", "plateBorder" }) do Place(key) end
+        for _, key in ipairs({ "gpsArrow", "gpsArrowBox", "plateBorder", "gpsBeaconRise", "gpsBeaconHeight" }) do Place(key) end
 
         Section(L["GPS_SEC_WINDOW"])
         for _, key in ipairs({ "textSize", "gpsCog" }) do Place(key) end

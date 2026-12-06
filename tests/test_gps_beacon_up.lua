@@ -48,14 +48,15 @@ local function Stub()
         end
         if k == "GetName" or k == "GetChildren" or k == "GetRegions" then return function() return nil end end
         if k == "AddMaskTexture" then return function(self) self.masked = true end end
+        if k == "SetScale" then return function(self, v) self.scale = v end end
         return function() end
     end })
 end
 
-local function Load()
+local function Load(db)
     local env = H.newEnv()
     local ns = H.newNs(env)
-    env.EasyFind = { _ns = ns, db = {} }
+    env.EasyFind = { _ns = ns, db = db or {} }
     local world = { clamped = false, host = Stub() }
     local climb = { kind = "travel", text = "Climb up the tower to Doras", rise = { top = 62, foot = 36 } }
     local route = { steps = { climb }, active = 1 }
@@ -133,6 +134,30 @@ function tests.thePulses_slideOneGapALoop_underAFixedFade()
     end
     H.assertTrue(pulses >= 4, "a column of pulses")
     H.assertEq(masked, pulses, "each under the fixed fade")
+end
+
+-- Each switched off in the GPS settings on its own; the size picked there.
+function tests.thePulsesOff_theTagStays()
+    local WorldPin = Load({ gpsBeaconRise = false })
+    WorldPin:Refresh()
+    H.assertFalse(WorldPin._up.lift:IsShown(), "no pulses")
+    H.assertTrue(WorldPin._up.tag:IsShown(), "the height still beside it")
+end
+
+function tests.theTagOff_thePulsesStay()
+    local WorldPin = Load({ gpsBeaconHeight = false })
+    WorldPin:Refresh()
+    H.assertTrue(WorldPin._up.lift:IsShown())
+    H.assertFalse(WorldPin._up.tag:IsShown())
+end
+
+function tests.theBeaconSize_isThePicked()
+    local plain = Load()
+    plain:Refresh()
+    local big = Load({ gpsBeaconScale = 150 })
+    big:Refresh()
+    local ratio = big._up.scale / plain._up.scale
+    H.assertTrue(math.abs(ratio - 1.5) < 0.01, "150% of the size it has by distance: " .. ratio)
 end
 
 local pass, fail, failures = H.runSuite("GPSBeaconUp", tests)

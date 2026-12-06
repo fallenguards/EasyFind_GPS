@@ -734,7 +734,7 @@ local function Build(host)
     slide:SetOffset(0, PULSE_GAP)
     slide:SetDuration(PULSE_SECS)
     climb:Play()
-    up.strip = strip
+    up.strip, up.lift = strip, lift
     local tag = CreateFrame("Frame", nil, up)
     if ns.CreateRoundedRectBorder then
         ns.CreateRoundedRectBorder(tag)
@@ -823,14 +823,23 @@ end
 -- Far away the beam stands full height; close by it shrinks, so it never
 -- fills the screen over the spot you are standing on. Eased a little on
 -- every pass, never stepped.
+-- The size picked in the GPS settings, 1 at 100%.
+local function Picked()
+    local db = DB()
+    return (db and db.gpsBeaconScale or 100) / 100
+end
+
 local function Resize(dist, dt)
     local target = 1
     if dist and dist > 0 then target = mmax(0.3, mmin(1.2, 0.5 * (SCALE_DIST / dist))) end
-    if mabs(target - sizeMult) > 0.003 then
+    local picked = Picked()
+    if mabs(target - sizeMult) > 0.003 or picked ~= up.picked then
         sizeMult = sizeMult + (target - sizeMult) * mmin(1, (dt or THROTTLE) * 2)
-        beam:SetScale(sizeMult)
-        calm:SetScale(sizeMult)
-        up:SetScale(sizeMult)
+        up.picked = picked
+        beam:SetScale(sizeMult * picked)
+        calm:SetScale(sizeMult * picked)
+        up:SetScale(sizeMult * picked)
+        edge:SetScale(picked)
     end
 end
 
@@ -926,6 +935,7 @@ local function Update(dt)
     local clamped = C_Navigation and C_Navigation.WasClampedToScreen and C_Navigation.WasClampedToScreen()
     beam:SetShown(not clamped and not still)
     calm:SetShown(not clamped and still)
+    local db = DB()
     local above = not clamped and UpYards(current)
     if above and up.look ~= still then
         up.look = still
@@ -942,6 +952,9 @@ local function Update(dt)
         end
     end
     up:SetShown(above and true or false)
+    -- Each switched off in the GPS settings on its own.
+    up.lift:SetShown(not (db and db.gpsBeaconRise == false))
+    up.tag:SetShown(not (db and db.gpsBeaconHeight == false))
     -- The arrow at the character leads the way: none here pointing straight at the spot.
     local led = ns.GPSArrow and ns.GPSArrow:Guiding()
     edge:SetShown(clamped and not led or false)
