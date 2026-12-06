@@ -79,6 +79,7 @@ local function MapScale(container)
     local s = container.isPopout and EasyFind.db and EasyFind.db.gpsPopoutText
     return type(s) == "number" and s ~= 1 and s or nil
 end
+GPS.MapScale = MapScale
 local function SizeFont(fs, px)
     local file, _, flags = fs:GetFont()
     if file then fs:SetFont(file, px, flags) end

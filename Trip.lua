@@ -15,7 +15,7 @@ local mmax, mmin, msqrt = math.max, math.min, math.sqrt
 local tremove, tinsert, tsort = table.remove, table.insert, table.sort
 local sformat = string.format
 
-local ROW_H, ADD_H, MARK, GRIP_W, DROP_ROWS, DROP_ROW_H = 30, 26, 16, 9, 6, 20
+local ROW_H, ADD_H, MARK, GRIP_W, DROP_ROWS = 30, 26, 16, 9, 8
 local ALONG_H, ALONG_GAP = 20, 16   -- the along click's own line; its room off the add row's words
 local DROP_PAD = 4
 local TEX_RING = "Interface\\AddOns\\EasyFind_GPS\\textures\\clock-ring"   -- a 1.5 px line at 16 px
@@ -336,29 +336,6 @@ end
 
 local Editor = {}
 
-local function DropRow(ed, i)
-    local row = ed.dropRows[i]
-    if row then return row end
-    row = CreateFrame("Button", nil, ed.drop)
-    row:SetHeight(DROP_ROW_H)
-    row:SetPoint("LEFT", ed.drop, "LEFT", DROP_PAD, 0)
-    row:SetPoint("RIGHT", ed.drop, "RIGHT", -DROP_PAD, 0)
-    Utils.InstallMenuRowHighlight(row)
-    row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.text:SetPoint("LEFT", row, "LEFT", 6, 0)
-    row.text:SetPoint("RIGHT", row, "RIGHT", -6, 0)
-    row.text:SetJustifyH("LEFT")
-    row.text:SetWordWrap(false)
-    Trip.Note(row)
-    if ed.px and ns.GPS.SizeFont then
-        ns.GPS.SizeFont(row.text, ed.px)
-        ns.GPS.SizeFont(row.note, ed.px)
-    end
-    row:SetScript("OnClick", function(self) if self.data then ed:Pick(self.data) end end)
-    ed.dropRows[i] = row
-    return row
-end
-
 -- The places found for what was typed: in a window with a list of its
 -- own, in the steps' place; else under the field being edited. secs,
 -- along the way: by place, the seconds a stop there adds. query: what
@@ -371,38 +348,36 @@ function Editor:ShowHits(results, secs, query)
         frame:ShowHits(frame.hitsFor and results or nil, secs, query)
         return
     end
-    local n = 0
-    for i = 1, results and #results or 0 do
-        local r = results[i]
-        if n < DROP_ROWS and ns.GPS:CanNavigate(r) then
-            n = n + 1
-            local row = DropRow(self, n)
-            row.data = r
-            row:SetPoint("TOP", self.drop, "TOP", 0, -DROP_PAD - (n - 1) * DROP_ROW_H)
-            local where = r.matchNote or r.zoneName or r.parentName or r.category
-            row.text:SetText((r.name or "?") .. (where and where ~= r.name and ("  |cff999999" .. tostring(where) .. "|r") or ""))
-            row.text:SetTextColor(1, 1, 1)
-            row.note:SetText(secs and secs[r] and Trip.AddsText(secs[r]) or "")
-            row:EnableMouse(true)
-            row:Show()
+    -- Under the field: the window's place list (icons, each place's map),
+    -- the places the route can reach; nothing found says so.
+    local args
+    if results then
+        local routable = {}
+        for i = 1, #results do
+            if ns.GPS:CanNavigate(results[i]) then routable[#routable + 1] = results[i] end
         end
+        args = { query = query or {}, globalEntries = ns.PlaceList.FlatEntries(routable), emptyText = L["MAP_NO_MATCHES"] }
     end
-    -- Searched and nothing found: says so, as the window does.
-    if results and n == 0 then
-        n = 1
-        local row = DropRow(self, 1)
-        row.data = nil
-        row:SetPoint("TOP", self.drop, "TOP", 0, -DROP_PAD)
-        row.text:SetText(L["MAP_NO_MATCHES"])
-        row.text:SetTextColor(DIM[1], DIM[2], DIM[3], 1)
-        row.note:SetText("")
-        row:EnableMouse(false)
-        row:Show()
-    end
-    for i = n + 1, #self.dropRows do self.dropRows[i]:Hide() end
+    self.dropSecs, self.dropArgs = secs, args
+    self.dropScroll:SetVerticalScroll(0)
+    self:DrawDrop()
+end
+
+-- At most DROP_ROWS rows tall; past that the bar scrolls the rest.
+function Editor:DrawDrop()
+    local list = self.dropList
+    if self.dropArgs then list:Render(self.dropArgs) else list:Clear() end
+    local lines = self.dropArgs and list.lines or 0
+    local content = lines > 0 and list.height or 0
+    local view = mmin(content, DROP_ROWS * list:Scaled(ns.PlaceList.ROW_HEIGHT or 22))
+    self.dropChild:SetHeight(mmax(1, content))
+    self.drop:SetHeight(mmax(1, view + DROP_PAD * 2))
+    local scrolls = content > view + 0.5
+    self.dropBar:SetShown(scrolls)
+    if scrolls then self.dropBar:UpdateThumb(content, view) end
+    self.FitDrop()
     if ns.ShadeText then ns.ShadeText(self.drop) end
-    self.drop:SetHeight(mmax(1, n * DROP_ROW_H + DROP_PAD * 2))
-    self.drop:SetShown(n > 0 and self.editing ~= nil)
+    self.drop:SetShown(lines > 0 and self.editing ~= nil)
 end
 
 -- The finds put away, wherever they show.
@@ -814,7 +789,7 @@ local function Field(ed, i)
     box:HookScript("OnEditFocusLost", function(self) TintGlass(self, ns.GPS.Ink(ed.frame)) end)
     box:HookScript("OnEnterPressed", function()
         local frame = ed.frame
-        local first = (frame.hitsFor == ed and frame.places:FirstPlaceRow()) or ed.dropRows[1]
+        local first = (frame.hitsFor == ed and frame.places:FirstPlaceRow()) or ed.dropList:FirstPlaceRow()
         if first and first:IsShown() and first.data then ed:Pick(first.data) end
     end)
     box:HookScript("OnEditFocusLost", function() ed:CloseSoon() end)
@@ -960,7 +935,7 @@ function Trip.BuildEditor(frame)
     local ed = CreateFrame("Frame", nil, frame)
     for k, v in pairs(Editor) do ed[k] = v end
     ed.frame = frame
-    ed.rows, ed.stopRows, ed.orderRows, ed.dropRows = {}, {}, {}, {}
+    ed.rows, ed.stopRows, ed.orderRows = {}, {}, {}
     -- With the pop-out button at the first field's end, the fields start
     -- a little left of the icon to keep their width.
     local shift = frame.popoutBtn and 6 or 0
@@ -1033,6 +1008,40 @@ function Trip.BuildEditor(frame)
     ns.StyleMenuPanel(drop)
     drop:Hide()
     ed.drop = drop
+    -- The finds scroll inside DROP_ROWS rows, as the window's list does:
+    -- a scroll frame, the rows on its child, the thin bar.
+    local dropScroll = CreateFrame("ScrollFrame", nil, drop)
+    dropScroll:SetPoint("TOPLEFT", drop, "TOPLEFT", DROP_PAD, -DROP_PAD)
+    dropScroll:SetPoint("BOTTOMRIGHT", drop, "BOTTOMRIGHT", -DROP_PAD, DROP_PAD)
+    local dropChild = CreateFrame("Frame", nil, dropScroll)
+    dropChild:SetSize(1, 1)
+    dropScroll:SetScrollChild(dropChild)
+    ed.dropBar = Utils.CreateMinimalScrollBar(dropScroll, dropScroll)
+    -- The rows stop short of the bar while it shows.
+    function ed.FitDrop()
+        local room = ed.dropBar:IsShown() and (ns.SCROLLBAR_THUMB_W + ns.SCROLLBAR_EDGE_INSET + 4) or 0
+        dropChild:SetWidth(mmax(1, (dropScroll:GetWidth() or 0) - room))
+    end
+    dropScroll:SetScript("OnSizeChanged", ed.FitDrop)
+    ed.dropScroll, ed.dropChild = dropScroll, dropChild
+    ed.dropList = ns.PlaceList.New(dropChild, {
+        click = function(row, button)
+            if row.data and button ~= "RightButton" then ed:Pick(row.data) end
+        end,
+        refresh = function() ed:DrawDrop() end,
+        searchBox = function() return ed.editing and ed.editing.box end,
+        fontScale = function() return ns.GPS.MapScale(frame) or 1 end,
+        decorate = function(row)
+            Trip.Note(row)
+            Utils.InstallMenuRowHighlight(row)
+        end,
+        fill = function(row, data)
+            local secs = ed.dropSecs
+            row.note:SetText(data and secs and secs[data] and Trip.AddsText(secs[data]) or "")
+            row.note:SetTextColor(DIM[1], DIM[2], DIM[3], 1)
+        end,
+        pad = 0,
+    })
 
     -- The time line and the steps hang from the editor now, the arrival
     -- announcement too.
