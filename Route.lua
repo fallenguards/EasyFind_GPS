@@ -33,6 +33,10 @@ local AVOID_SECONDS = 3600  -- a way the player chose to avoid: taken only when 
 local AVOID_KIND = { taxi = "taxi", boat = "boat", ferry = "boat", zeppelin = "zeppelin", skyship = "zeppelin",
                      portal = "portal", tram = "portal", teleport = "teleport" }
 Route.AVOID_KIND = AVOID_KIND
+-- Avoided until the player turns it off: the hearthstone is never the
+-- route's own way, a line under it offers it when faster (2026-12-05).
+local AVOID_ON = { hearth = true }
+Route.AVOID_ON = AVOID_ON
 local WALK_DETOUR = 1.2     -- without the walking grid: ground yards per straight yard
 local PICKUP_YARDS = 150    -- an undiscovered flight master this far off a ride is on the way
 -- Learning stops taken without asking: together at most this share of the
@@ -187,7 +191,12 @@ end
 -- avoid { taxi, boat, zeppelin, portal, hearth, teleports = true }
 local function BuildGraph(ctx)
     local avoid = ctx.avoid or {}
-    local function Avoided(kind) return avoid[AVOID_KIND[kind] or kind] and AVOID_SECONDS or 0 end
+    local function Avoided(kind)
+        local k = AVOID_KIND[kind] or kind
+        local on = avoid[k]
+        if on == nil then on = AVOID_ON[k] end
+        return on and AVOID_SECONDS or 0
+    end
     local data = ctx.data
     local speeds = data.speeds or { run = 7, mount = 14, fly = 30, taxi = 32 }
     local travelSpeed = ctx.canFly and (ctx.flySpeed or speeds.fly) or (ctx.groundSpeed or speeds.mount or 14)

@@ -116,6 +116,11 @@ function GPS.Avoids()
     if avoid and avoid.teleport then
         avoid.teleport, avoid.hearth, avoid.teleports = nil, true, true
     end
+    -- The hearthstone is never the route's own way: its old switch is the tip's.
+    if avoid and avoid.hearth ~= nil then
+        if avoid.hearth then db.gpsHearthTip = false end
+        avoid.hearth = nil
+    end
     return avoid
 end
 
@@ -1495,7 +1500,8 @@ function GPS.Rerouted(route, via, steps, total, advice)
     CharDB().route = { dest = route.dest, steps = steps, active = 1, t = time(), eta = total, total = total, advice = advice,
                        via = via, from = ci and { ci = ci, wx = wx, wy = wy } or nil, report = report,
                        origin = route.origin, joined = route.joined, stops = route.stops, skipLearn = route.skipLearn,
-                       wayAvoid = route.wayAvoid, avoidKey = GPS.AvoidKey(route.wayAvoid), dangerSeen = route.dangerSeen }
+                       wayAvoid = route.wayAvoid, avoidKey = GPS.AvoidKey(route.wayAvoid), dangerSeen = route.dangerSeen,
+                       hearthSeen = route.hearthSeen }
     closing.step = nil
     if GPS.AfterRoute then GPS.AfterRoute() end
     if ns.GPSPreview and ns.GPSPreview.Reset then ns.GPSPreview:Reset() end
@@ -1982,7 +1988,7 @@ function GPS.Navigated(dest, steps, total, advice, stops, avoid)
     local same = old and old.dest and old.dest.name == dest.name and old.dest.mapID == dest.mapID
     CharDB().route = { dest = dest, steps = steps, active = 1, t = time(), eta = total, total = total, advice = advice,
                        from = from, origin = origin, stops = stops or { dest }, skipLearn = same and old.skipLearn or nil,
-                       dangerSeen = same and old.dangerSeen or nil, wayAvoid = avoid, avoidKey = GPS.AvoidKey(avoid),
+                       dangerSeen = same and old.dangerSeen or nil, hearthSeen = same and old.hearthSeen or nil, wayAvoid = avoid, avoidKey = GPS.AvoidKey(avoid),
                        report = { from = start, total = total, t = time(), fly = flies,
                                   steps = Engine and Engine.StepsCode and Engine.StepsCode(steps) or nil } }
     GPS.MarkStartIndoors(CharDB().route)
@@ -2143,7 +2149,9 @@ end
 
 local function OtherWays(route)
     local db = DB()
-    if db and db.gpsShowOtherWays == false then return nil end
+    local offer = not (db and db.gpsShowOtherWays == false)
+    local hearth = not (db and db.gpsHearthTip == false) and not route.hearthSeen
+    if not (offer or hearth) then return nil end
     local base = route.wayAvoid or GPS.Avoids() or {}
     local best = WayOf(route.steps)
     local found, ways = { [best] = true }, {}
@@ -2161,15 +2169,46 @@ local function OtherWays(route)
         found[way] = true
         ways[#ways + 1] = { way = way, total = total, avoid = avoid, base = shown }
     end
-    -- A route that jumps down a ledge: the way without, for who would rather not.
-    local J = ns.GPSJumps
-    if J and J.Any(route.steps) then Try({ "jumps" }, "nojump") end
-    -- A teleport is the hearthstone's or a spell's: both switches.
-    if best ~= "walk" then Try(best == "teleport" and { "hearth", "teleports" } or { best }) end
-    Try(NO_TRANSPORT)
+    if offer then
+        -- A route that jumps down a ledge: the way without, for who would rather not.
+        local J = ns.GPSJumps
+        if J and J.Any(route.steps) then Try({ "jumps" }, "nojump") end
+        -- A teleport is the hearthstone's or a spell's: both switches.
+        if best ~= "walk" then Try(best == "teleport" and { "hearth", "teleports" } or { best }) end
+        Try(NO_TRANSPORT)
+    end
+    -- The hearthstone, held back from the route: offered when it gets there sooner.
+    if hearth and base.hearth ~= false and not GPS.UsesHearth(route.steps) then
+        local avoid = {}
+        for k, v in pairs(base) do avoid[k] = v end
+        avoid.hearth = false
+        local steps, total = GPS:BuildStops(route, route.via, avoid, true)
+        local name = steps and GPS.UsesHearth(steps)
+        if name and total and shown and total < shown then
+            ways[#ways + 1] = { way = "hearth", name = name, total = total, avoid = avoid, base = shown }
+        end
+    end
     table.sort(ways, function(a, b) return a.total < b.total end)
     for i = #ways, OTHER_WAYS + 1, -1 do ways[i] = nil end
     return ways
+end
+
+-- The name of the hearthstone (or a spell bound to the inn: Astral Recall)
+-- these steps use, or nil.
+function GPS.UsesHearth(steps)
+    local abilities = ns.GPSData and ns.GPSData.abilities or {}
+    for i = 1, steps and #steps or 0 do
+        local s = steps[i]
+        if s.kind == "teleport" then
+            for _, a in ipairs(abilities) do
+                if a.bind and a.id == s.spellID then
+                    local name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(a.id)
+                    return name or s.abilityName or a.n
+                end
+            end
+        end
+    end
+    return nil
 end
 
 -- A planner job for the next frame; the follower's walks wait behind it.
@@ -2861,9 +2900,16 @@ local function AdviceLines(route)
         -- Against the route planned as the way was (other.base), both as
         -- planned: the header runs at the pace seen, a planned total never.
         local more = other.total - (other.base or route.total or other.total)
+        if other.way == "hearth" then
+            if not route.hearthSeen then
+                out[#out + 1] = { text = sformat(L["GPS_HEARTH_WAY_FMT"], other.name, EtaText(-more)), other = other,
+                                  dismiss = "hearthSeen" }
+            end
+        else
         local diff = sformat(L[more >= 0 and "GPS_WAY_LONGER_FMT" or "GPS_WAY_SHORTER_FMT"], EtaText(math.abs(more)))
         local way = sformat(L["GPS_WAY_" .. other.way:upper() .. "_FMT"], diff)
         out[#out + 1] = { text = sformat(L["GPS_OTHER_WAY_FMT"], way), other = other }
+        end
     end
     local shop = route.shop
     if shop then out[#out + 1] = { text = sformat(L["GPS_SHOP_FMT"], shop.name, EtaText(shop.save)), shop = shop } end
@@ -2933,6 +2979,24 @@ function GPS.DangerLine(holder, parent, font)
     end)
     holder.dangerLine = row
     return row
+end
+
+-- A tip that can be put away (the hearthstone's) wears the danger line's
+-- X after its text: the route's flag set, the surfaces drawn again. The
+-- room it takes beside the text.
+function GPS.TipClose(row)
+    local key = row.tip and row.tip.dismiss
+    if key and not row.close then
+        row.close = ns.CreateCloseX(row, 10)
+        row.close:SetPoint("TOPLEFT", row.text, "TOPRIGHT", 4, -1)
+        row.close:SetScript("OnClick", function(self)
+            local route, tip = Route(), self:GetParent().tip
+            if route and tip and tip.dismiss then route[tip.dismiss] = true end
+            GPS.RefreshSurfaces()
+        end)
+    end
+    if row.close then row.close:SetShown(key ~= nil) end
+    return key and 14 or 0
 end
 
 local StyleTrackButton, RouteTracked   -- defined with the tracking toggle below; the surfaces render before it
@@ -3129,6 +3193,7 @@ local function Render(container)
             nTips = nTips + 1
             local row = TipRow(container, nTips)
             row.tip = list[t]
+            local room = GPS.TipClose(row)
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", container.list, "TOPLEFT", 0, -y + offset)
             row:SetPoint("RIGHT", container.list, "RIGHT", 0, 0)
@@ -3136,7 +3201,7 @@ local function Render(container)
                 row.fontScale = scale or 0
                 ScaleFont(row.text, "GameFontHighlightSmall", scale and (MAP_STEP_PX - 1) * scale)
             end
-            row.text:SetWidth(mmax(40, listW - 36))
+            row.text:SetWidth(mmax(40, listW - 36 - room))
             row.text:SetText(list[t].text)
             row.text:SetTextColor(unpack(GPS.Ink(container).aside))
             local rowH = mmax(rowBase, (row.text:GetStringHeight() or 0) + 8)
@@ -4552,7 +4617,7 @@ end
 -- The ways of travel a route may avoid, and each one's switch: the
 -- settings page and Route planning's Avoid flyout share them.
 function GPS.AvoidKinds()
-    local kinds = { "taxi", "boat", "zeppelin", "portal", "hearth" }
+    local kinds = { "taxi", "boat", "zeppelin", "portal" }
     -- A character with no teleport of its own gets no switch for them.
     if ns.GPSRoute and ns.GPSRoute.HasTeleports(ns.GPSData) then kinds[#kinds + 1] = "teleports" end
     if ns.NPC_DATA and ns.NPC_DATA.danger then kinds[#kinds + 1] = "danger" end
@@ -5710,7 +5775,7 @@ function Look.RenderEra(f)
                 row, w, tall = Look.EraRow(f, n, tip.text, 1, tall, scale, lineH)
                 row.shade, row.tip = ns.TEXT_ASIDE, tip
                 Look.ShadeLine(row)
-                widest = mmax(widest, w)
+                widest = mmax(widest, w + GPS.TipClose(row))
             end
         end
         local hideDone = DB() and DB().gpsHideDone and not route.arrived
@@ -5872,7 +5937,7 @@ RenderDock = function(f)
                     row.dash:SetText(dash)
                     row.tip = tip
                     row.text:SetText(tip.text)
-                    row.text:SetWidth(mmax(40, lineW - (row.dash:GetStringWidth() or 8)))
+                    row.text:SetWidth(mmax(40, lineW - (row.dash:GetStringWidth() or 8) - GPS.TipClose(row)))
                     row.shade = ns.TEXT_ASIDE
                     Look.ShadeLine(row)
                     row:ClearAllPoints()
@@ -7503,6 +7568,14 @@ do
                 if ns.GPSPreview and ns.GPSPreview.ColorsChanged then ns.GPSPreview.ColorsChanged() end
             end)
         end
+        Switch("gpsHearthTip", L["GPS_HEARTH_TIP"], L["GPS_HEARTH_TIP_TT"], function()
+            local route = Route()
+            if route then
+                route.others = nil
+                PlanOtherWays()
+            end
+            Refresh()
+        end)
         Switch("gpsZoneSteps", L["GPS_ZONE_STEPS"], L["GPS_ZONE_STEPS_TT"], GPS.PlanAgain)
         Switch("gpsRowButton", L["GPS_ROW_BUTTON"], L["GPS_ROW_BUTTON_TT"], function()
             if ns.Search and ns.Search.RefreshResults then ns.Search:RefreshResults() end
@@ -7831,7 +7904,9 @@ loginFrame:SetScript("OnEvent", function(self, event, unit, _, spellID)
     -- One planned long ago is weighed once the player is in the world.
     if (time() - (route.t or 0)) > ROUTE_MAX_AGE then GPS.oldRoute = route end
     route.replan = GPS.LiftsChanged(route)
-        or (ns.GPSRoute and ns.GPSRoute.StaleClimbs and ns.GPSRoute.StaleClimbs(route.steps)) or nil
+        or (ns.GPSRoute and ns.GPSRoute.StaleClimbs and ns.GPSRoute.StaleClimbs(route.steps))
+        -- Kept from before the hearthstone was held back, and not picked since.
+        or (not (route.wayAvoid and route.wayAvoid.hearth == false) and GPS.UsesHearth(route.steps) ~= nil) or nil
     StartTicker()
     -- The arrow, beacon and minimap line start for it now: the plan below
     -- refreshes them only if the planner is free, and at login it may not

@@ -1,7 +1,9 @@
 -- Route planning > Avoid (GPS.lua GPS.Avoids, GPS.AvoidKinds, GPS.AvoidRow):
--- the hearthstone has a switch of its own, the teleports another, shown
--- only to a character that has one. Until 1.7.0 one switch held both
--- ("Hearthstone and teleports"): a save from then has both off.
+-- the teleports have a switch, shown only to a character that has one. The
+-- hearthstone has none: a route never takes it on its own, a line under it
+-- offers it when faster (2026-12-05); an old "avoid the hearthstone" is the
+-- line's switch off (gpsHearthTip). Until 1.7.0 one switch held both
+-- ("Hearthstone and teleports").
 local H = require("Harness")
 
 local function Slice(src, from, to)
@@ -36,39 +38,41 @@ end
 
 local tests = {}
 
-function tests.theHearthstoneHasItsOwnSwitch()
+function tests.theTeleportsSwitch_plansAgain()
     local db = {}
     local GPS, rerouted = Load(db, true)
-    local hearth, teleports = GPS.AvoidRow("hearth"), GPS.AvoidRow("teleports")
-    H.assertEq(hearth.label, "GPS_AVOID_HEARTH")
+    local teleports = GPS.AvoidRow("teleports")
     H.assertEq(teleports.label, "GPS_AVOID_TELEPORTS")
-    hearth.set(true)
-    H.assertTrue(hearth.get(), "the hearthstone, off")
-    H.assertFalse(teleports.get(), "the teleports, untouched")
-    H.assertEq(rerouted(), 1, "the route in progress is planned again")
-    hearth.set(false)
     teleports.set(true)
-    H.assertFalse(hearth.get())
     H.assertTrue(teleports.get())
+    H.assertEq(rerouted(), 1, "the route in progress is planned again")
 end
 
-function tests.aSaveFromTheOneSwitch_hasBothOff()
+-- An "avoid the hearthstone" saved before: the line offering it is off.
+function tests.anOldHearthAvoid_turnsTheHearthLineOff()
+    local db = { gpsAvoid = { hearth = true, boat = true } }
+    Load(db, true).Avoids()
+    H.assertNil(db.gpsAvoid.hearth, "no hearth avoid left in the save")
+    H.assertEq(db.gpsHearthTip, false, "the line is off")
+    H.assertTrue(db.gpsAvoid.boat, "the rest stays")
+    local allowed = { gpsAvoid = { hearth = false } }
+    Load(allowed, true).Avoids()
+    H.assertNil(allowed.gpsAvoid.hearth)
+    H.assertNil(allowed.gpsHearthTip, "allowed before: the line stays on")
+end
+
+function tests.aSaveFromTheOneSwitch_hasTheTeleportsOff()
     local db = { gpsAvoid = { teleport = true, boat = true } }
     local GPS = Load(db, true)
-    H.assertTrue(GPS.AvoidRow("hearth").get())
     H.assertTrue(GPS.AvoidRow("teleports").get())
     H.assertNil(db.gpsAvoid.teleport, "the old switch is gone from the save")
+    H.assertEq(db.gpsHearthTip, false, "and its hearthstone half: the line off")
     H.assertTrue(db.gpsAvoid.boat, "the rest stays")
-    -- Turned on again, the hearthstone stays on: nothing carries over twice.
-    GPS.AvoidRow("hearth").set(false)
-    H.assertFalse(GPS.AvoidRow("hearth").get())
-    H.assertTrue(GPS.AvoidRow("teleports").get())
 end
 
 function tests.noSave_avoidsNothing()
     local GPS = Load({}, true)
     H.assertNil(GPS.Avoids())
-    H.assertFalse(GPS.AvoidRow("hearth").get())
 end
 
 -- Dangerous areas are avoided until turned off: only the off is saved.
@@ -87,10 +91,10 @@ end
 
 function tests.theTeleportsSwitch_isForACharacterWithOne()
     local with = Load({}, true).AvoidKinds()
-    H.assertTrue(Has(with, "hearth") and Has(with, "teleports"))
+    H.assertTrue(Has(with, "teleports"))
     H.assertFalse(Has(with, "teleport"), "the one switch is gone")
+    H.assertFalse(Has(with, "hearth"), "the hearthstone is never avoided by a switch: a line offers it")
     local without = Load({}, false).AvoidKinds()
-    H.assertTrue(Has(without, "hearth"), "everyone has a hearthstone")
     H.assertFalse(Has(without, "teleports"))
 end
 
@@ -100,7 +104,7 @@ function tests.bothSwitchesAreNamedInEveryLanguage()
         local f = assert(io.open(H.Path("Locales/" .. locale .. ".lua"), "rb"))
         local text = f:read("*a")
         f:close()
-        H.assertTrue(text:find('L["GPS_AVOID_HEARTH"]', 1, true) ~= nil, locale .. " names the hearthstone")
+        H.assertTrue(text:find('L["GPS_HEARTH_TIP"]', 1, true) ~= nil, locale .. " names the hearthstone line's switch")
         H.assertTrue(text:find('L["GPS_AVOID_TELEPORTS"]', 1, true) ~= nil, locale .. " names the teleports")
         H.assertTrue(text:find('L["GPS_AVOID_TELEPORT"]', 1, true) == nil, locale .. " still has the one switch's text")
     end

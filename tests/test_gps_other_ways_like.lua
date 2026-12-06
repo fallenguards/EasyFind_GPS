@@ -38,6 +38,7 @@ local function Load()
     }, { __index = _G })
     local chunk = Cut(src, "local OTHER_WAYS = 2", "\n    return \"walk\"\nend\n")
         .. Cut(src, "local function OtherWays(route)", "\n    return ways\nend\n")
+        .. Cut(src, "function GPS.UsesHearth(steps)", "\n    return nil\nend\n")
         .. Cut(src, "local function AdviceLines(route)", "\n    return #out > 0 and out or nil\nend\n")
         .. "\nreturn OtherWays, AdviceLines"
     t.OtherWays, t.AdviceLines = assert(load(chunk, "=GPS.lua other ways", "t", env))()

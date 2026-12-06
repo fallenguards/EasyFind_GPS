@@ -572,7 +572,9 @@ function tests.hearth_boundInADistrictLandsInItsTown()
     H.assertEq(steps[1].arrive.wx, 5000, "lands at the town's spot")
 end
 
--- The hearthstone and the teleports each answer to their own switch.
+-- The hearthstone is never the route's own way (a line under it offers it,
+-- 2026-12-05); picked from that line (hearth = false) it is taken. The
+-- teleports answer to their own switch.
 function tests.hearthAndTeleports_areAvoidedApart()
     local env, _, Route = fresh()
     env.C_Map.GetAreaInfo = function(area) return area == 87 and "Goldshire" or nil end
@@ -586,7 +588,8 @@ function tests.hearthAndTeleports_areAvoidedApart()
             { data = d, bindName = "Goldshire", owns = function() return true end, avoid = avoid })
         return steps[1]
     end
-    H.assertEq(first(hearth, { teleports = true }).itemID, 6948, "teleports off: the hearthstone is still used")
+    H.assertEq(first(hearth, nil).kind, "portal", "the hearthstone faster: still the portal")
+    H.assertEq(first(hearth, { hearth = false, teleports = true }).itemID, 6948, "picked from its line: the hearthstone")
     H.assertEq(first(hearth, { hearth = true }).kind, "portal", "hearthstone off: the portal")
     H.assertEq(first(spell, { hearth = true }).spellID, 3561, "hearthstone off: the teleport is still used")
     H.assertEq(first(spell, { teleports = true }).kind, "portal", "teleports off: the portal")
