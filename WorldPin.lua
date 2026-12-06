@@ -221,13 +221,23 @@ end
 -- tables follow the theme; Repaint reads them again on a theme change.
 local plates = {}   -- the beacon's and the arrow's
 WorldPin._plates = plates   -- dev tools
+-- Its text in the arrow's and the beacon's own color (2026-12-05: white
+-- "looks a bit out of place ... compared to the arrow/beacon"), the lines
+-- under the step a little dimmer; a light theme's light fill keeps its text.
+local PLATE_SUB_DIM = 0.8
 local function PaintPlate(p)
     p._efArtPath = ns.ClassicTreePiece("TopLeft")
     p._efArtCenter = p._efArtPath ~= nil
     ns.ApplyThemeFill(p)
     local theme = ns.Results and ns.Results.GetActiveTheme and ns.Results:GetActiveTheme()
-    local main = ns.TEXT_PRIMARY or { 1, 1, 1 }
-    local faint = (theme and theme.lightTheme and theme.textFaint) or ns.TEXT_DIM or main
+    local main, faint
+    if theme and theme.lightTheme then
+        main = ns.TEXT_PRIMARY or { 0, 0, 0 }
+        faint = theme.textFaint or ns.TEXT_DIM or main
+    else
+        main = Colors().arrow
+        faint = dim(main, PLATE_SUB_DIM)
+    end
     p.text:SetTextColor(main[1], main[2], main[3], 1)
     p.note:SetTextColor(main[1], main[2], main[3], 1)
     p.sub:SetTextColor(faint[1], faint[2], faint[3], 1)

@@ -49,13 +49,18 @@ local function Stub()
         if k == "GetName" or k == "GetChildren" or k == "GetRegions" then return function() return nil end end
         if k == "AddMaskTexture" then return function(self) self.masked = true end end
         if k == "SetScale" then return function(self, v) self.scale = v end end
+        if k == "SetTextColor" then return function(self, r, g, b) self.color = { r, g, b } end end
         return function() end
     end })
 end
 
-local function Load(db)
+local function Load(db, light)
     local env = H.newEnv()
     local ns = H.newNs(env)
+    if light then
+        ns.Results = { GetActiveTheme = function() return { lightTheme = true } end }
+        ns.TEXT_PRIMARY = { 0.1, 0.1, 0.1 }
+    end
     env.EasyFind = { _ns = ns, db = db or {} }
     local world = { clamped = false, host = Stub() }
     local climb = { kind = "travel", text = "Climb up the tower to Doras", rise = { top = 62, foot = 36 } }
@@ -165,6 +170,19 @@ function tests.theBeaconSize_isThePicked()
     big:Refresh()
     local ratio = big._up.scale / plain._up.scale
     H.assertTrue(math.abs(ratio - 1.5) < 0.01, "150% of the size it has by distance: " .. ratio)
+end
+
+-- The plates' text in the arrow's color (2026-12-05: white "looks a bit out
+-- of place"); a light theme's light fill keeps its own dark text.
+function tests.thePlatesText_isTheArrowsColor()
+    local WorldPin = Load()
+    WorldPin:Refresh()
+    local c = WorldPin._up.tag.text.color
+    local arrow = { 1, 0.5 + 0.5 * 0.35, 0.08 + 0.92 * 0.35 }   -- the default beacon base, toward white
+    for i = 1, 3 do H.assertTrue(math.abs(c[i] - arrow[i]) < 0.01, ("channel %d: %.3f"):format(i, c[i])) end
+    local light = Load(nil, true)
+    light:Refresh()
+    H.assertEq(light._up.tag.text.color[1], 0.1, "a light theme's own text")
 end
 
 local pass, fail, failures = H.runSuite("GPSBeaconUp", tests)
