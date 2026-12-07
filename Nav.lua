@@ -2059,6 +2059,25 @@ function Nav.Stacked(ci, x, y)
     return U16(t.cf, c + 2) - U16(t.cf, c + 1) > 1
 end
 
+-- Whether a walkable floor lies under height z in the square under (x, y):
+-- a tower's deck over its ramp, not the top of a ramp or stairs with only
+-- open ground beside it (Undercity's stairs up to its auction house rose
+-- 16 yd and read as a climb, 2026-12-07).
+local UNDER_GAP = 4      -- yards: a floor this much lower is another storey
+function Nav.FloorUnder(ci, x, y, z)
+    local w = World(ci)
+    if not (w and z) then return false end
+    local key, sx, sy = TileOf(x, y)
+    local t = Tile(w, key)
+    if not t then return false end
+    local c = mfloor((x - sx) / w.cell) * w.N + mfloor((y - sy) / w.cell)
+    for g = U16(t.cf, c + 1) + 1, U16(t.cf, c + 2) do
+        local h = FloorHeight(w, t, g)
+        if h and h < z - UNDER_GAP then return true end
+    end
+    return false
+end
+
 -- The height of the floor carried for the player at (x, y), where floors
 -- stack there; nil elsewhere or when the floor is not carried.
 function Nav.TrackHeight(ci, x, y)

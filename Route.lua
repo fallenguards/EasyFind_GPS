@@ -2006,7 +2006,7 @@ end
 -- Floors.lua, the Walk files' sizes; tests/test_kept_walk_rules.lua holds
 -- it to them): a change there finds kept walks again, in development too
 -- (a walk out of a mine came back straight after its fix, 2026-11-25).
-local KEPT_WALK_RULES = "71c24b48"
+local KEPT_WALK_RULES = "c5f8140b"
 local KEPT_WALK_VER
 do
     local Meta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
@@ -2498,8 +2498,9 @@ end
 
 local CLIMB_WORDS = { [1] = "GPS_STEP_CLIMB_FMT", [-1] = "GPS_STEP_DESCEND_FMT" }
 local CLIMB_SPLIT = 15    -- yards walked on each side of a climb's foot before it is a step of its own
+local CLIMB_WINDS = 2.5   -- a climb walks this many times the ground it covers
 -- The rule pieces are cut by: a route kept from an older one is planned again.
-local CLIMB_RULE = 2
+local CLIMB_RULE = 3
 local ENTRY_MAX = 60      -- yards from a climb's foot looked along for the way in
 local TOWER_YD = 15       -- a flight point this near a climb's top: the flight tower
 local ZEPPELINS = { zeppelin = true, skyship = true }
@@ -2533,6 +2534,26 @@ local function ClimbPieces(step, from, env, data, before, after)
     local pts = path.pts
     local dir, footV, topV = Climb(path.zs, #pts / 2, path.cum)
     if not dir then return nil end
+    -- A climb winds over itself (a tower's spiral, 6.5 times the ground it
+    -- covers up Orgrimmar's, 3 down it): stairs or a ramp walked straight
+    -- up are only the way there (Undercity's up to its auction house wound
+    -- 1.2 to 2.2, 2026-12-07: "pointless notification").
+    local walked = math.abs(path.cum[topV] - path.cum[footV])
+    local across = math.sqrt((pts[2 * topV - 1] - pts[2 * footV - 1]) ^ 2 + (pts[2 * topV] - pts[2 * footV]) ^ 2)
+    if walked < CLIMB_WINDS * across then return nil end
+    -- And somewhere on it the walk passes over another floor.
+    local Nav = ns.GPSNav
+    if Nav and Nav.FloorUnder then
+        local over = false
+        for v = math.min(footV, topV), math.max(footV, topV) do
+            local z = path.zs[v]
+            if z and Nav.FloorUnder(ci, pts[2 * v - 1], pts[2 * v], z) then
+                over = true
+                break
+            end
+        end
+        if not over then return nil end
+    end
     -- Cut already (a route kept through a reload): its heights only.
     if step.climbSplit then
         if dir == 1 and not step.rise then step.rise = { top = path.zs[topV], foot = path.zs[footV] } end
@@ -2556,7 +2577,6 @@ local function ClimbPieces(step, from, env, data, before, after)
     -- bend inside (the game's marker stood in the tower's middle): from the
     -- foot outward, the last square floors stack over. Down, the way out.
     local at = cum[footV]
-    local Nav = ns.GPSNav
     if Nav and Nav.Stacked then
         local by = up and -1 or 1
         local stop = up and math.max(0, at - ENTRY_MAX) or math.min(path.len, at + ENTRY_MAX)
