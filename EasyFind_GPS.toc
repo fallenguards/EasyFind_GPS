@@ -25,6 +25,7 @@ Guard.lua
 
 Data.lua [AllowLoadGameType standard]
 Data_Forever.lua [AllowLoadGameType camelot]
+Data_Writs.lua [AllowLoadGameType camelot]
 Data_Era.lua [AllowLoadGameType vanilla]
 Data_TBC.lua [AllowLoadGameType tbc]
 Data_Mists.lua [AllowLoadGameType mists]
@@ -61,3 +62,4 @@ GPS.lua
 Trip.lua
 MapClick.lua
 QuestDirections.lua
+Writs.lua

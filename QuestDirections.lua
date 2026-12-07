@@ -72,6 +72,7 @@ local function Destination(questID)
                    questMark = done and "turnin" or nil, questID = questID }
     return GPS:CanNavigate(dest) and dest or nil
 end
+GPS.QuestDestination = Destination
 
 local function Navigate(dest, opts)
     EasyFind.API.CallAction("gps", "navigate", dest, opts or { popout = true })
