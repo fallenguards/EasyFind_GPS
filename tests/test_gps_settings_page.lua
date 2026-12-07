@@ -31,7 +31,8 @@ local function Build(kitHas)
     local rows = {}
     for _, key in ipairs(KEYS) do
         rows[key] = { label = key, control = { kind = (key == "click" or key == "line" or key == "miniLine" or key == "miniDot"
-            or key == "gpsTargetMark" or key == "beacon" or key == "units" or key == "textSize" or key == "gpsCog")
+            or key == "gpsTargetMark" or key == "beacon" or key == "units" or key == "textSize" or key == "gpsCog"
+            or key == "avoid_danger")
             and "choice" or "check", get = function() return true end, set = function() end } }
     end
     rows.color_walk = { label = "Walk" }
@@ -88,7 +89,7 @@ function tests.avoidAndTheBoxLines_areRowsOfTicks()
     for _, f in ipairs(Build()) do
         if f.kind == "checks" then ticks[f.label] = #f.extra end
     end
-    H.assertEq(ticks.GPS_AVOID, 2)
+    H.assertEq(ticks.GPS_AVOID, 1, "the ways; Dangerous areas is a dropdown of its levels")
     H.assertEq(ticks.GPS_BOX_LINES, 2)
     local src = Source()
     H.assertTrue(src:find('Under(L["GPS_BOX_LINES"], line.label)', 1, true) ~= nil, "a line's row named under the row that holds it")

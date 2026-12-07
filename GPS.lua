@@ -2189,6 +2189,19 @@ local function OtherWays(route)
             ways[#ways + 1] = { way = "hearth", name = name, total = total, avoid = avoid, base = shown }
         end
     end
+    -- Through the creatures the danger setting walks around, and off the
+    -- roads: offered when that gets there sooner (2026-11-30: "You can cut
+    -- through some mobs to save x time").
+    if offer and (base.danger ~= false or base.offroad == true) then
+        local avoid = {}
+        for k, v in pairs(base) do avoid[k] = v end
+        avoid.danger, avoid.offroad = false, nil
+        local steps, total = GPS:BuildStops(route, route.via, avoid, true)
+        -- Worth it from 15 s saved.
+        if steps and total and shown and total <= shown - 15 then
+            ways[#ways + 1] = { way = "cut", total = total, avoid = avoid, base = shown }
+        end
+    end
     table.sort(ways, function(a, b) return a.total < b.total end)
     for i = #ways, OTHER_WAYS + 1, -1 do ways[i] = nil end
     return ways
@@ -2906,6 +2919,8 @@ local function AdviceLines(route)
                 out[#out + 1] = { text = sformat(L["GPS_HEARTH_WAY_FMT"], other.name, EtaText(-more)), other = other,
                                   dismiss = "hearthSeen" }
             end
+        elseif other.way == "cut" then
+            out[#out + 1] = { text = sformat(L["GPS_CUT_THROUGH_FMT"], EtaText(-more)), other = other }
         else
         local diff = sformat(L[more >= 0 and "GPS_WAY_LONGER_FMT" or "GPS_WAY_SHORTER_FMT"], EtaText(math.abs(more)))
         local way = sformat(L["GPS_WAY_" .. other.way:upper() .. "_FMT"], diff)
@@ -4621,11 +4636,17 @@ function GPS.AvoidKinds()
     local kinds = { "taxi", "boat", "zeppelin", "portal" }
     -- A character with no teleport of its own gets no switch for them.
     if ns.GPSRoute and ns.GPSRoute.HasTeleports(ns.GPSData) then kinds[#kinds + 1] = "teleports" end
-    if ns.NPC_DATA and ns.NPC_DATA.danger then kinds[#kinds + 1] = "danger" end
-    if ns.GPSNav and ns.GPSNav.HasRoads and ns.GPSNav.HasRoads(0) then kinds[#kinds + 1] = "offroad" end
+    -- With the creature catalog the roads are the danger setting's last level.
+    if ns.NPC_DATA and ns.NPC_DATA.danger then
+        kinds[#kinds + 1] = "danger"
+    elseif GPS.HasRoads() then
+        kinds[#kinds + 1] = "offroad"
+    end
     if ns.GPSNav and ns.GPSNav.DropHeights and ns.GPSNav.DropHeights(0) then kinds[#kinds + 1] = "jumps" end
     return kinds
 end
+
+function GPS.HasRoads() return ns.GPSNav and ns.GPSNav.HasRoads and ns.GPSNav.HasRoads(0) or false end
 
 local AVOID_OWN_TIP = { danger = true, offroad = true, jumps = true }
 GPS.AVOID_ON = { danger = true }   -- avoided until turned off: saved only as false
@@ -4651,6 +4672,36 @@ function GPS.AvoidRow(kind)
             if route and route.wayAvoid then route.wayAvoid[kind] = d.gpsAvoid[kind] end
             GPS.PlanAgain()
         end }
+end
+
+-- How walks treat hostile creatures, one setting over the two keys the
+-- planner reads (2026-12-07): off, around those above the character's
+-- level (the default), or along the roads as well.
+GPS.DANGER_LEVELS = { { "off", "GPS_DANGER_OFF" }, { "above", "GPS_DANGER_ABOVE" }, { "roads", "GPS_DANGER_ROADS" } }
+function GPS.DangerLevels()
+    local out = {}
+    for _, level in ipairs(GPS.DANGER_LEVELS) do
+        if level[1] ~= "roads" or GPS.HasRoads() then out[#out + 1] = level end
+    end
+    return out
+end
+
+function GPS.DangerLevel(avoid)
+    avoid = avoid or GPS.Avoids() or {}
+    if avoid.offroad == true and GPS.HasRoads() then return "roads" end
+    if avoid.danger == false then return "off" end
+    return "above"
+end
+
+function GPS.SetDangerLevel(level)
+    local d = DB()
+    if not d then return end
+    d.gpsAvoid = GPS.Avoids() or {}
+    if level == "off" then d.gpsAvoid.danger = false else d.gpsAvoid.danger = nil end
+    if level == "roads" then d.gpsAvoid.offroad = true else d.gpsAvoid.offroad = nil end
+    local route = Route()
+    if route and route.wayAvoid then route.wayAvoid.danger, route.wayAvoid.offroad = d.gpsAvoid.danger, d.gpsAvoid.offroad end
+    GPS.PlanAgain()
 end
 
 -- The box under the arrow and the beacon: shown unless switched off, its
@@ -6469,7 +6520,16 @@ function GPS.PlanningMenu(f)
     -- Listed on each open: a click redraws the flyout with its checks.
     local function avoid()
         local out = {}
-        for _, kind in ipairs(GPS.AvoidKinds()) do out[#out + 1] = CheckFlyoutRow(GPS.AvoidRow(kind)) end
+        for _, kind in ipairs(GPS.AvoidKinds()) do
+            if kind == "danger" then
+                -- No tooltip: it stood over the levels it opens (2026-12-07).
+                out[#out + 1] = { text = L["GPS_AVOID_DANGER"], submenu = function()
+                    return PickRows(GPS.DangerLevels(), GPS.DangerLevel(), GPS.SetDangerLevel)
+                end }
+            else
+                out[#out + 1] = CheckFlyoutRow(GPS.AvoidRow(kind))
+            end
+        end
         return out
     end
     return { kind = "submenu", label = L["GPS_PLANNING"], rows = function()
@@ -7629,8 +7689,16 @@ do
                 if d then d.gpsArriveAnyFloor = on or nil end
             end)
         for _, kind in ipairs(GPS.AvoidKinds()) do
-            local d = GPS.AvoidRow(kind)
-            Check("avoid_" .. kind, d.label, d.tooltip, d.get, d.set, Under(L["GPS_AVOID"], d.label))
+            if kind == "danger" then
+                local choices = {}
+                for _, level in ipairs(GPS.DangerLevels()) do choices[#choices + 1] = { label = L[level[2]], value = level[1] } end
+                Add("avoid_danger", L["GPS_AVOID_DANGER"], Under(L["GPS_AVOID"], L["GPS_AVOID_DANGER"]),
+                    { kind = "choice", tooltip = L["GPS_AVOID_DANGER_TT"], choices = choices, default = "above",
+                      get = function() return GPS.DangerLevel() end, set = GPS.SetDangerLevel })
+            else
+                local d = GPS.AvoidRow(kind)
+                Check("avoid_" .. kind, d.label, d.tooltip, d.get, d.set, Under(L["GPS_AVOID"], d.label))
+            end
         end
         return rows
     end
@@ -7690,9 +7758,12 @@ do
 
         Section(L["GPS_SEC_ROUTES"])
         local avoid = {}
-        for _, kind in ipairs(OptionsPage.AvoidKinds()) do avoid[#avoid + 1] = "avoid_" .. kind end
+        for _, kind in ipairs(OptionsPage.AvoidKinds()) do
+            if kind ~= "danger" then avoid[#avoid + 1] = "avoid_" .. kind end
+        end
         -- In a section: its dropdowns together, then its switches.
         Ticks(L["GPS_AVOID"], avoid, L["GPS_AVOID_TT"])
+        Place("avoid_danger")
         Place("click")
         for _, key in ipairs({ "gpsDangerWarn", "gpsHearthTip", "gpsZoneSteps", "arriveAnyFloor", "autoFly" }) do Place(key) end
 
