@@ -282,11 +282,11 @@ end
 function Arrow:Guiding() return frame ~= nil and frame:IsShown() end
 
 -- Target buttons under the plate: a guide's creatures while it sets them
--- (setTargets), and the NPC a route leads to near its spot. The game
--- targets and marks only on the player's press: a secure macro each. They
--- hang from UIParent at the plate's foot, so a fight locks nothing of the
--- arrow; in one they stay as they were. The bound key has a button of its
--- own, never seen, that walks them all.
+-- (setTargets), else a quest's (setQuestTargets), and the NPC a route
+-- leads to near its spot. The game targets and marks only on the player's
+-- press: a secure macro each. They hang from UIParent at the plate's foot,
+-- so a fight locks nothing of the arrow; in one they stay as they were.
+-- The bound key has a button of its own, never seen, that walks them all.
 local TARGET_YARDS, TARGET_EVERY, TARGET_MAX, ROW_H, ROW_GAP = 40, 0.5, 6, 24, 2
 -- Two targets on a row: the gap between them, the widest pair.
 local PAIR_GAP, PAIR_MAX_W = 4, 380
@@ -295,8 +295,8 @@ local ICON, ICON_GAP, ICON_PAD = 26, 4, 5
 local HILITE_PILL, HILITE_ICON = "Interface\\Buttons\\UI-Common-MouseHilight", "Interface\\Buttons\\ButtonHilight-Square"
 local NO_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local KIND_ICON = { kill = "Interface\\Cursor\\Attack", talk = "Interface\\GossipFrame\\GossipGossipIcon" }
--- btns, rows, guide (set from outside), npc { dest, name, ci, wx, wy },
--- closed (a route's dest), closedNames (a guide's), ticker, menuAnchor;
+-- btns, rows, guide and quest (set from outside), npc { dest, name, ci, wx,
+-- wy }, closed (a route's dest), closedNames (a list's), ticker, menuAnchor;
 -- key (the bound key's button), took (names in its macro), pressed (since
 -- the last look), walkFrom (where its names start after a press found none);
 -- uses (a guide's things to use), useBtns, closedUses (by row), bubble
@@ -929,13 +929,13 @@ local function TargetPlace()
     return w / 2, h / 2 + HOME_Y
 end
 
--- The rows: the guide's creatures, then the route's NPC when near and not
--- one of them.
+-- The rows: the guide's creatures (none set: the quest's), then the
+-- route's NPC when near and not one of them.
 local function TargetRows()
     local rows = target.rows
     for i = #rows, 1, -1 do rows[i] = nil end
     local named = {}
-    for _, t in ipairs(target.guide or {}) do
+    for _, t in ipairs(target.guide or target.quest or {}) do
         if #rows < TARGET_MAX and not named[t.name] and not target.closedNames[t.name] then
             named[t.name] = true
             rows[#rows + 1] = t
@@ -1137,14 +1137,14 @@ TargetTick = function(fight)
     for n = 1, used do target.useBtns[n]:Show() end
     if bubble then bubble:SetShown(bubble.dx ~= nil) end
     Watch(target.live > 0)
-    if not (target.guide or target.npc or target.uses) and target.ticker then
+    if not (target.guide or target.quest or target.npc or target.uses) and target.ticker then
         target.ticker:Cancel()
         target.ticker = nil
     end
 end
 
 local function TargetSync()
-    if (TargetNpc() or target.guide or target.uses) and not target.ticker then
+    if (TargetNpc() or target.guide or target.quest or target.uses) and not target.ticker then
         target.ticker = C_Timer.NewTicker(TARGET_EVERY, function()
             TargetTick()
             CardTick()
@@ -1176,6 +1176,17 @@ function Arrow.SetTargets(list)
     target.tiles = target.guide ~= nil and list.tiles == true or nil
     target.walkFrom = nil
     wipe(target.closedNames)
+    TargetSync()
+end
+
+-- A quest's creatures, { name, kind } each: under the arrow while set and
+-- no guide has a list of its own.
+function Arrow.SetQuestTargets(list)
+    target.quest = type(list) == "table" and #list > 0 and list or nil
+    if not target.guide then
+        target.walkFrom = nil
+        wipe(target.closedNames)
+    end
     TargetSync()
 end
 

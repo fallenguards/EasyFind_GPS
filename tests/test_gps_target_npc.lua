@@ -845,5 +845,31 @@ function tests.namesPastTheCap_comeUpAfterAPressThatFoundNone()
     H.assertNil(w.Arrow._stack.walkFrom, "one found: nothing skipped any more")
 end
 
+-- ==== a quest's creatures (setQuestTargets) ==================================
+
+function tests.aQuestsTargets_showWhileNoGuideHasItsOwn()
+    local w = fresh()
+    w.state.route = nil
+    w.Arrow.SetQuestTargets({ { name = "Kolkar Drudge", kind = "kill" } })
+    H.assertEq(#w.shown(), 1)
+    H.assertTrue(w.shown()[1]:find("Kolkar Drudge", 1, true) ~= nil)
+    H.assertTrue(w.walk():find("Kolkar Drudge", 1, true) ~= nil, "the key takes it too")
+    w.Arrow.SetTargets({ { name = "Scarlet Warrior", kind = "kill" } })
+    H.assertEq(#w.shown(), 1, "one list under the arrow")
+    H.assertTrue(w.shown()[1]:find("Scarlet Warrior", 1, true) ~= nil, "the guide's")
+    w.Arrow.SetTargets(nil)
+    H.assertTrue(w.shown()[1]:find("Kolkar Drudge", 1, true) ~= nil, "the guide's gone: the quest's again")
+    w.Arrow.SetQuestTargets(nil)
+    H.assertEq(#w.shown(), 0)
+    H.assertEq(live(w), 0, "nothing left to watch")
+end
+
+function tests.theQuestAction_isRegistered()
+    local f = assert(io.open(H.Path("GPS.lua"), "rb"))
+    local src = f:read("*a")
+    f:close()
+    H.assertTrue(src:find('RegisterAction("gps", "setQuestTargets"', 1, true) ~= nil)
+end
+
 local pass, fail, failures = H.runSuite("GPSTargetNpc", tests)
 return { pass = pass, fail = fail, failures = failures }
