@@ -7787,6 +7787,10 @@ EasyFind.API.RegisterExtension({
 EasyFind.API.RegisterAction("gps", "navigate", function(dest, opts) return GPS:NavigateTo(dest, opts) end)
 EasyFind.API.RegisterAction("gps", "navigateTrip", function(list, opts) return GPS:NavigateTrip(list, opts) end)
 EasyFind.API.RegisterAction("gps", "canNavigate", function(dest) return GPS:CanNavigate(dest) end)
+-- Where the ride boarded beside a spot ({ mapID, x, y }) lands in a zone (a map id), or nil.
+EasyFind.API.RegisterAction("gps", "rideLanding", function(spot, zone)
+    return ns.GPSRoute and ns.GPSRoute.RideLanding(ns.GPSData, spot, zone, UnitFactionGroup("player")) or nil
+end)
 -- A guide's creatures under the arrow, a Target button each: { name, kind }.
 EasyFind.API.RegisterAction("gps", "setTargets", function(list) if ns.GPSArrow then ns.GPSArrow.SetTargets(list) end end)
 -- A quest's creatures, the same shape: shown while no guide has set its own.

@@ -875,6 +875,41 @@ local function TowerDocks(data, p, kind)
 end
 Route._TowerDocks = TowerDocks   -- tests
 
+-- A map, or a map under it (a zone's part).
+local function InZone(m, zone)
+    for _ = 1, 4 do
+        if not m then return false end
+        if m == zone then return true end
+        local info = C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(m)
+        m = info and info.parentMapID
+    end
+    return false
+end
+
+-- Where a ride boarded beside a spot lands in a zone: a guide's "Take the
+-- Zeppelin to Stranglethorn Vale" with its spot at the tower (2026-12-07:
+-- off the wrong zeppelin at Undercity, the guide's tower sent him back to
+-- Orgrimmar). The landing as a map spot, or nil when no ride from near the
+-- spot goes there.
+local RIDE_SPOT_YD = 80
+function Route.RideLanding(data, spot, zone, faction)
+    if not (data and spot and zone) then return nil end
+    local ci, wx, wy = WorldPos(spot.mapID, spot.x, spot.y)
+    if not ci then return nil end
+    local best, bestD
+    local function Try(e, from, to)
+        from = Resolve(from)
+        if not (from and to and from.ci == ci and FactionOK(e.faction, faction) and InZone(to.m, zone)) then return end
+        local d = msqrt((from.wx - wx) ^ 2 + (from.wy - wy) ^ 2)
+        if d <= RIDE_SPOT_YD and (not bestD or d < bestD) then best, bestD = to, d end
+    end
+    for _, e in ipairs(data.edges or {}) do
+        Try(e, e.from, e.to)
+        if e.bidir then Try(e, e.to, e.from) end
+    end
+    return best and { mapID = best.m, x = best.x, y = best.y } or nil
+end
+
 -- The step boarding a zeppelin at p: named by the master who stands at
 -- its dock and the tower's side where the tower has other docks; the
 -- yards to the nearest other dock, nil on a tower of one.
