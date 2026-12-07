@@ -138,8 +138,17 @@ local function fresh(opts)
                 menu = menu, frames = frames, tip = tip, hint = hint, cooldowns = cooldowns, units = units,
                 bags = bags, faces = faces }
     function w.button(i)
-        local name = (i or 1) == 1 and "EasyFindGPSTarget" or ("EasyFindGPSTarget" .. i)
+        local name = "EasyFindGPSTargetPill" .. (i or 1)
         for _, f in ipairs(frames) do if f.name == name then return f end end
+    end
+    -- The bound key's own button and its macro.
+    function w.key()
+        for _, f in ipairs(frames) do if f.name == "EasyFindGPSTarget" then return f end end
+    end
+    function w.walk() return w.key():GetAttribute("macrotext") end
+    function w.press()
+        local key = w.key()
+        key:GetScript("PostClick")(key, "LeftButton", false)
     end
     -- The buttons shown, top first: each one's macro.
     function w.shown()
@@ -734,6 +743,106 @@ function tests.theCapability_isAskedByName()
     local src = f:read("*a")
     f:close()
     H.assertTrue(src:find('RegisterAction("gps", "targetCards"', 1, true) ~= nil)
+end
+
+-- ==== the bound key ==========================================================
+
+-- The key pressed the first button only; the rest wanted the mouse
+-- (2026-12-06). Its own button walks every row's name.
+function tests.theKey_hasAButtonOfItsOwn_thatWalksEveryRow()
+    local w = fresh({ mark = 0 })
+    w.state.route = nil
+    w.Arrow.SetTargets({ { name = "Scarlet Warrior", kind = "kill" }, { name = "Tirisfal Farmhand", kind = "kill" } })
+    H.assertEq(w.key():GetAttribute("type"), "macro")
+    H.assertEq(w.walk(),
+        "/stopmacro [combat,harm,nodead]\n/cleartarget"
+        .. "\n/targetexact [noexists][dead] Scarlet Warrior\n/targetexact [noexists][dead] Tirisfal Farmhand"
+        .. "\n/cleartarget [dead]\n/targetlasttarget [noexists]",
+        "each name while nothing living is the target, a corpse let go, and none found: the last target back")
+    H.assertTrue(w.shown()[1]:find("/stopmacro", 1, true) == nil, "a pill's own click is its name's still")
+    w.Arrow.SetTargets(nil)
+    H.assertNil(w.key():GetAttribute("type"), "no rows: the key does nothing")
+end
+
+function tests.theKey_marksAsThePillsDo()
+    local w = fresh()
+    w.near()
+    w.Arrow:Refresh()
+    H.assertTrue(w.walk():find("\n/tm [@target,exists] !8\n/targetlasttarget [noexists]", 1, true) ~= nil,
+        "the route's NPC alone: found and skulled; the last target comes back unmarked, after the mark's line")
+end
+
+-- A press in a fight never drops a living enemy: the macro stops there.
+function tests.theKey_inAFight_leavesALivingEnemyTargeted()
+    local w = fresh({ mark = 0 })
+    w.state.route = nil
+    w.units.plates.nameplate7 = "Scarlet Warrior"
+    w.Arrow.SetTargets({ { name = "Scarlet Warrior", kind = "kill" } })
+    H.assertTrue(w.walk():find("@nameplate7", 1, true) ~= nil, "out of a fight: the one in view by its unit")
+    local events = w.Arrow._stack.events
+    events:GetScript("OnEvent")(events, "PLAYER_REGEN_DISABLED")
+    H.assertEq(w.walk(),
+        "/stopmacro [combat,harm,nodead]\n/cleartarget\n/targetexact [noexists][dead] Scarlet Warrior\n/cleartarget [dead]"
+        .. "\n/targetlasttarget [noexists]",
+        "the fight's macro: nothing while a living enemy is the target, no plate's unit")
+end
+
+-- A second press moves on: the names start after the row targeted now,
+-- and the units in view are taken in turn from the target's own plate.
+function tests.aSecondPress_movesOn()
+    local w = fresh({ mark = 0 })
+    w.state.route = nil
+    w.env.UnitIsUnit = function(a, b) return w.units.targetUnit ~= nil and a == w.units.targetUnit and b == "target" end
+    w.Arrow.SetTargets({ { name = "Scarlet Warrior", kind = "kill" }, { name = "Tirisfal Farmhand", kind = "kill" },
+                         { name = "Bleeding Horror", kind = "kill" } })
+    w.units.target = "Tirisfal Farmhand"
+    w.tick()
+    local walk = w.walk()
+    local horror, warrior, farmhand = walk:find("Bleeding Horror", 1, true), walk:find("Scarlet Warrior", 1, true),
+        walk:find("Tirisfal Farmhand", 1, true)
+    H.assertTrue(horror < warrior and warrior < farmhand, "on from the farmhand, its own name last: " .. walk)
+    w.units.plates.nameplate2, w.units.plates.nameplate5, w.units.plates.nameplate9 =
+        "Scarlet Warrior", "Scarlet Warrior", "Scarlet Warrior"
+    w.units.target, w.units.targetUnit = "Scarlet Warrior", "nameplate5"
+    w.tick()
+    H.assertTrue(w.walk():find("@nameplate9", 1, true) ~= nil, "the next plate after the target's")
+    w.units.targetUnit = "nameplate9"
+    w.tick()
+    H.assertTrue(w.walk():find("@nameplate2", 1, true) ~= nil, "round to the first again")
+end
+
+function tests.theKey_takesOneInViewFirst()
+    local w = fresh({ mark = 0 })
+    w.state.route = nil
+    w.units.plates.nameplate4 = "Tirisfal Farmhand"
+    w.Arrow.SetTargets({ { name = "Scarlet Warrior", kind = "kill" }, { name = "Tirisfal Farmhand", kind = "kill" } })
+    local walk = w.walk()
+    H.assertTrue(walk:find("/target [@nameplate4,exists,nodead]", 1, true) ~= nil, "its unit first")
+    H.assertTrue(walk:find("Tirisfal Farmhand", 1, true) < walk:find("Scarlet Warrior", 1, true),
+        "and its name ahead of one not in view")
+end
+
+-- The game caps a macro's text: names past the cap wait for a press that
+-- found none of the ones before them.
+function tests.namesPastTheCap_comeUpAfterAPressThatFoundNone()
+    local w = fresh({ mark = 0, single = true })
+    w.state.route = nil
+    local list = {}
+    for i = 1, 6 do list[i] = { name = "Very Long Creature Name Number " .. i, kind = "kill" } end
+    w.Arrow.SetTargets(list)
+    local walk = w.walk()
+    H.assertTrue(#walk <= 255, "inside the cap: " .. #walk)
+    H.assertTrue(walk:find("Number 1", 1, true) ~= nil and walk:find("Number 6", 1, true) == nil, "the first ones only")
+    local took = w.Arrow._stack.took
+    w.press()
+    w.tick()
+    walk = w.walk()
+    H.assertTrue(walk:find("Number " .. (took + 1), 1, true) ~= nil and walk:find("Number 1\n", 1, true) == nil,
+        "none found: the next press starts past them: " .. walk)
+    w.units.target = "Very Long Creature Name Number " .. (took + 1)
+    w.press()
+    w.tick()
+    H.assertNil(w.Arrow._stack.walkFrom, "one found: nothing skipped any more")
 end
 
 local pass, fail, failures = H.runSuite("GPSTargetNpc", tests)

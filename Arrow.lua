@@ -285,7 +285,8 @@ function Arrow:Guiding() return frame ~= nil and frame:IsShown() end
 -- (setTargets), and the NPC a route leads to near its spot. The game
 -- targets and marks only on the player's press: a secure macro each. They
 -- hang from UIParent at the plate's foot, so a fight locks nothing of the
--- arrow; in one they stay as they were.
+-- arrow; in one they stay as they were. The bound key has a button of its
+-- own, never seen, that walks them all.
 local TARGET_YARDS, TARGET_EVERY, TARGET_MAX, ROW_H, ROW_GAP = 40, 0.5, 6, 24, 2
 -- Two targets on a row: the gap between them, the widest pair.
 local PAIR_GAP, PAIR_MAX_W = 4, 380
@@ -296,6 +297,8 @@ local NO_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local KIND_ICON = { kill = "Interface\\Cursor\\Attack", talk = "Interface\\GossipFrame\\GossipGossipIcon" }
 -- btns, rows, guide (set from outside), npc { dest, name, ci, wx, wy },
 -- closed (a route's dest), closedNames (a guide's), ticker, menuAnchor;
+-- key (the bound key's button), took (names in its macro), pressed (since
+-- the last look), walkFrom (where its names start after a press found none);
 -- uses (a guide's things to use), useBtns, closedUses (by row), bubble
 -- (behind the icons); x, y (the stack's top as placed), live (buttons
 -- shown), events (cooldowns and a fight's end, while any show)
@@ -304,7 +307,12 @@ Arrow._stack = target   -- tests
 local USE_MAX = 4
 local USE_KINDS = { item = true, spell = true, macro = true }
 local WATCHED = { "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "SPELL_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN",
-                  "BAG_UPDATE_DELAYED" }
+                  "BAG_UPDATE_DELAYED", "PLAYER_TARGET_CHANGED" }
+-- The game's cap on a macro's text; the key's macro in a fight does
+-- nothing while a living enemy is the target.
+local MACRO_BYTES = 255
+local WALK_HEAD = "/stopmacro [combat,harm,nodead]\n/cleartarget"
+local SPOT_EVERY = 5           -- seconds a name's nearest known spot is kept
 -- Tiles, for a caller that asks for them (list.tiles: the Polestar
 -- extension): a face each in a strip, a count or mark in its corner, a bar
 -- along its foot by kind, lit while a living one of that name is near; the
@@ -426,7 +434,25 @@ local function StackButton(pool, i, name)
 end
 
 local function TargetButton(i)
-    return target.btns[i] or StackButton(target.btns, i, i == 1 and "EasyFindGPSTarget" or ("EasyFindGPSTarget" .. i))
+    return target.btns[i] or StackButton(target.btns, i, "EasyFindGPSTargetPill" .. i)
+end
+
+-- The key binding's button (Bindings.xml names it): a press of the key
+-- only, no pill's click.
+local function KeyButton()
+    if target.key then return target.key end
+    -- starts shown: a point with nothing drawn, never under the mouse
+    local btn = CreateFrame("Button", "EasyFindGPSTarget", UIParent, "SecureActionButtonTemplate")
+    btn:SetSize(1, 1)
+    btn:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0)
+    btn:EnableMouse(false)
+    btn:RegisterForClicks("AnyUp", "AnyDown")
+    btn:SetAttribute("useOnKeyDown", false)
+    btn:SetScript("PostClick", function()
+        if not InCombatLockdown() then target.pressed = true end
+    end)
+    target.key = btn
+    return btn
 end
 
 local function SpellID(use)
@@ -584,6 +610,108 @@ local function NearNamed(name)
         if unit and LivingNamed(unit, name) then return true end
     end
     return false
+end
+
+-- The next nameplate unit worth a press among those names, counted on
+-- from the target's own plate: presses go round every one in view.
+local function NextInView(named)
+    local n, at = #PLATE_UNITS, 0
+    if UnitIsUnit then
+        for i = 1, n do
+            local unit = PLATE_UNITS[i]
+            local mine = UnitExists(unit) and UnitIsUnit(unit, "target")
+            if Plain(mine) and mine then at = i break end
+        end
+    end
+    for step = 1, n do
+        local i = (at + step - 1) % n + 1
+        local unit = PLATE_UNITS[i]
+        if i ~= at and UnitExists(unit) then
+            local name = UnitName(unit)
+            if Plain(name) and name and named[name] and LivingNamed(unit, name) then
+                local tapped = UnitIsTapDenied and UnitIsTapDenied(unit)
+                if not (Plain(tapped) and tapped) then return unit end
+            end
+        end
+    end
+    return nil
+end
+
+-- Yards, squared, to a name's nearest spot in the creature catalog once
+-- the search has read it in; nil where it knows none.
+local spots = {}
+local function SpotYards(name, now)
+    local known = spots[name]
+    if known and now - known.at < SPOT_EVERY then return known.d or nil end
+    local Npcs, GPS = ns.Npcs, ns.GPS
+    local d = false
+    if Npcs and Npcs.n and Npcs.n > 0 and Npcs.ByName and Npcs.SpotOfID and GPS.WorldPos then
+        local hit = Npcs.ByName(name)
+        local spot = hit and hit.npcID and Npcs.SpotOfID(hit.npcID)
+        if spot then
+            local ci, wx, wy = GPS.WorldPos(spot.mapID, spot.x, spot.y)
+            local pci, px, py = GPS.PlayerWorldPos()
+            if ci and ci == pci and px then d = (px - wx) ^ 2 + (py - wy) ^ 2 end
+        end
+    end
+    known = known or {}
+    known.at, known.d = now, d
+    spots[name] = known
+    return d or nil
+end
+
+-- The key's macro over the rows, and how many of their names it took.
+-- In view first, then by the yards to a nearest known spot, then as
+-- listed; on from the row targeted now, or from where a press that found
+-- none left off. Out of a fight the next one in view goes first, by its
+-- unit. Each name is tried while nothing living is the target; a press
+-- that finds none takes the last target back.
+local walkOrder, walkAt, walkSeen, walkYards = {}, {}, {}, {}
+local function WalkBefore(a, b)
+    if walkSeen[a] ~= walkSeen[b] then return walkSeen[a] == true end
+    local ya, yb = walkYards[a] or math.huge, walkYards[b] or math.huge
+    if ya ~= yb then return ya < yb end
+    return walkAt[a] < walkAt[b]
+end
+
+local function WalkMacro(rows, fight, mark)
+    local n = #rows
+    if n == 0 then return nil, 0 end
+    wipe(walkAt)
+    wipe(walkSeen)
+    wipe(walkYards)
+    local now, cur = GetTime and GetTime() or 0, nil
+    for i = 1, n do
+        local name = rows[i].name
+        walkOrder[i], walkAt[name] = name, i
+        if not fight then
+            walkSeen[name] = Pick(name) ~= nil
+            walkYards[name] = SpotYards(name, now)
+            if LivingNamed("target", name) then cur = name end
+        end
+    end
+    for i = #walkOrder, n + 1, -1 do walkOrder[i] = nil end
+    table.sort(walkOrder, WalkBefore)
+    local from = 1
+    if cur then
+        for i = 1, n do
+            if walkOrder[i] == cur then from = i % n + 1 break end
+        end
+    elseif target.walkFrom then
+        from = (target.walkFrom - 1) % n + 1
+    end
+    local unit = not fight and NextInView(walkAt) or nil
+    local head = WALK_HEAD .. (unit and ("\n/target [@" .. unit .. ",exists,nodead]") or "")
+    -- None found: the target before the press again, never left with none.
+    local tail = "\n/cleartarget [dead]" .. (mark > 0 and ("\n/tm [@target,exists] !" .. mark) or "")
+        .. "\n/targetlasttarget [noexists]"
+    local names, took = "", 0
+    for step = 0, n - 1 do
+        local line = "\n/targetexact [noexists][dead] " .. walkOrder[(from - 1 + step) % n + 1]
+        if #head + #names + #line + #tail > MACRO_BYTES then break end
+        names, took = names .. line, took + 1
+    end
+    return head .. names .. tail, took
 end
 
 local function CardPlate()
@@ -830,7 +958,7 @@ local function Watch(on)
     if on and not events then
         events = CreateFrame("Frame")
         events:SetScript("OnEvent", function(_, event)
-            if event == "PLAYER_REGEN_ENABLED" then
+            if event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_TARGET_CHANGED" then
                 TargetTick()
             elseif event == "PLAYER_REGEN_DISABLED" then
                 TargetTick(true)
@@ -900,6 +1028,27 @@ TargetTick = function(fight)
     end
     for i = #rows + 1, #target.btns do
         if target.btns[i]:IsShown() then HideButton(target.btns[i]) end
+    end
+    -- The key: a press that found none of its names starts the next press
+    -- past them, where the cap left some out.
+    if target.pressed then
+        target.pressed = nil
+        local found = false
+        for _, row in ipairs(rows) do
+            if LivingNamed("target", row.name) then found = true break end
+        end
+        local took = target.took or 0
+        target.walkFrom = not found and took > 0 and took < #rows and ((target.walkFrom or 1) + took) or nil
+    end
+    local key = target.key or (#rows > 0 and KeyButton()) or nil
+    if key then
+        local walk, took = WalkMacro(rows, fight, mark)
+        target.took = took
+        if key.macro ~= walk then
+            key.macro = walk
+            key:SetAttribute("type", walk and "macro" or nil)
+            key:SetAttribute("macrotext", walk)
+        end
     end
     -- Two to a row where a pair fits, each its own pill: down counts the
     -- stack's rows from its top.
@@ -1025,6 +1174,7 @@ end
 function Arrow.SetTargets(list)
     target.guide = type(list) == "table" and #list > 0 and list or nil
     target.tiles = target.guide ~= nil and list.tiles == true or nil
+    target.walkFrom = nil
     wipe(target.closedNames)
     TargetSync()
 end
