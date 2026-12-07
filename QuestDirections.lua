@@ -103,7 +103,8 @@ local function QuestUnderCursor()
     for i = 1, #foci do
         local f, depth = foci[i], 0
         while f and depth < 6 and not f:IsForbidden() do
-            local id = f.questID or f.id
+            -- ClassicUI Forever's log rows keep it in their info.
+            local id = f.questID or f.id or (type(f.info) == "table" and f.info.questID)
             if type(id) == "number" and QL.IsOnQuest and QL.IsOnQuest(id) then return id end
             f, depth = f.GetParent and f:GetParent(), depth + 1
         end
@@ -346,15 +347,26 @@ end
 
 -- ==== an Alt-click on a quest =================================================
 
--- In the tracker or the quest log: its directions, read from the mouse
--- events as the map's own Alt-click is (MapClick.lua keeps the map's
--- pins). The client's click runs as ever: a world map it opened for the
--- quest closes again.
+-- In the tracker or the quest log (ClassicUI Forever's too, 2026-12-07):
+-- its directions, read from the mouse events as the map's own Alt-click
+-- is (MapClick.lua keeps the map's pins). The client's click runs as ever:
+-- a world map it opened for the quest closes again.
 do
+    local function OwnLog()
+        local Replacement = ns.SearchOpeners and ns.SearchOpeners.Replacement
+        local api = Replacement and Replacement("questLog")
+        local ok, frame = false, nil
+        if api and api.GetFrame then ok, frame = pcall(api.GetFrame, "questLog") end
+        return ok and frame or nil
+    end
     local function Held(f)
+        local own = OwnLog()
         for _ = 1, 12 do
             if not f or f:IsForbidden() then return false end
-            if f.parentModule or f == ObjectiveTrackerFrame or f == QuestMapFrame or f == QuestLogFrame then return true end
+            if f.parentModule or f == ObjectiveTrackerFrame or f == QuestMapFrame or f == QuestLogFrame
+               or (own and f == own) then
+                return true
+            end
             f = f.GetParent and f:GetParent()
         end
         return false

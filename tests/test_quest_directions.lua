@@ -239,6 +239,24 @@ function tests.altClick_onAQuestLogTitle_givesItsDirections()
     H.assertEq(navigated[1].questID, 102)
 end
 
+-- ClassicUI Forever's quest log: its rows keep the quest in their info,
+-- under a window of its own (Forever, 2026-12-07: "need to be able to
+-- alt+click quests in cuif quest log to gps track them").
+function tests.altClick_inClassicUIForeversLog_givesItsDirections()
+    local window = Frame()
+    local row = Frame({ info = { questID = 102, title = "Far Away" } }, Frame({}, window))
+    local ns, _, _, navigated = Load({ alt = true, foci = { Frame({}, row) }, map = Map(false) })
+    ns.SearchOpeners = { Replacement = function(name)
+        return name == "questLog" and { GetFrame = function() return window end } or nil
+    end }
+    ns.press()
+    H.assertEq(#navigated, 1)
+    H.assertEq(navigated[1].questID, 102)
+    ns.SearchOpeners = { Replacement = function() return nil end }
+    ns.press()
+    H.assertEq(#navigated, 1, "its log off: a window of its own no longer counts")
+end
+
 function tests.aPlainClick_staysTheGames()
     local block = Frame({ id = 101, parentModule = {} })
     local ns, _, _, navigated = Load({ foci = { Frame({}, block) }, map = Map(false) })
