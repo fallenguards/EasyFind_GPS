@@ -227,6 +227,26 @@ function GPS.LeadsTo(data)
     return data._gpsPlace or data
 end
 
+-- A world the travel data reaches (a flight node or a crossing's end in
+-- it): a city the client maps as a dungeon (Oribos) is a place to go.
+function GPS.ReachedWorld(ci)
+    local reached = GPS.reachedWorlds
+    if not reached then
+        local data = ns.GPSData
+        if not data then return false end
+        reached = {}
+        for _, node in pairs(data.nodes or {}) do
+            if node.ci then reached[node.ci] = true end
+        end
+        for _, edge in ipairs(data.edges or {}) do
+            if edge.from and edge.from.ci then reached[edge.from.ci] = true end
+            if edge.to and edge.to.ci then reached[edge.to.ci] = true end
+        end
+        GPS.reachedWorlds = reached
+    end
+    return ci ~= nil and reached[ci] == true
+end
+
 function GPS:CanNavigate(data)
     if not data then return false end
     data = GPS.LeadsTo(data)
@@ -239,7 +259,8 @@ function GPS:CanNavigate(data)
     if not (info and info.mapType and Enum and Enum.UIMapType) then return false end
     local mt = info.mapType
     if mt == Enum.UIMapType.Cosmic or mt == Enum.UIMapType.World or mt == Enum.UIMapType.Orphan then return false end
-    if mt == Enum.UIMapType.Dungeon and not data.isDungeonEntrance then return false end
+    if mt == Enum.UIMapType.Dungeon and not data.isDungeonEntrance
+        and not GPS.ReachedWorld((WorldPos(mapID, data.x or 0.5, data.y or 0.5))) then return false end
     -- A zone under another zone that shares a battleground's name is its newer
     -- edition (Warsong Gulch under the Barrens); Nazjatar, under the world map, stays.
     if data.isZone and IsOrphanName(info.name) then
