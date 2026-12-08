@@ -432,6 +432,11 @@ end
 -- this close (the trouble is the last few yards, not the way there).
 local CROSSING = { taxi = true, edgeFrom = true, edgeTo = true, teleportTo = true }
 local BOARD, BOARD_NEAR = { near = 40 }, 600
+-- A spot with no way to it (a lift's foot on a floor of its own) is proven
+-- so from its own side within this many times the straight line and yards
+-- more: searched from the land, the walk flooded the whole land first
+-- (Thunder Bluff's lift foot, 1,345 tiles of a plan's 1,437, 2026-12-08).
+local BOARD_WIND, BOARD_SLACK = 3, 200
 -- The goal reached only a long way round (a trainer just off a bank the
 -- grid does not step down from) is walked to within this many yards, the
 -- arrival's own reach (GPS.lua ARRIVE.spot), when that is far shorter.
@@ -485,9 +490,21 @@ local function PriceWalk(g, i, j, room)
         local limit = yards and yards * (Nav.CostOverTime and Nav.CostOverTime() or 1) or nil
         local cost, beyond, time
         if not g.footless[key] then
+            local board = (CROSSING[ni.kind] or CROSSING[nj.kind]) and straight <= BOARD_NEAR
             cost, beyond, time = Nav.Walk(a.ci, from.wx, from.wy, to.wx, to.wy,
                                           (limit or rev) and { limit = limit, reverse = rev } or nil)
-            if not cost and not beyond and (CROSSING[ni.kind] or CROSSING[nj.kind]) and straight <= BOARD_NEAR then
+            -- Past the room: from the crossing's side (to), a short search
+            -- proves no way in, or finds the walk itself; else it stays past.
+            if not cost and beyond and board then
+                local cap = (straight * BOARD_WIND + BOARD_SLACK) * (Nav.CostOverTime and Nav.CostOverTime() or 1)
+                local back, past, backTime = Nav.Walk(a.ci, to.wx, to.wy, from.wx, from.wy, { limit = cap, reverse = not rev })
+                if back then
+                    cost, beyond, time = back, nil, backTime
+                elseif not past then
+                    beyond = nil
+                end
+            end
+            if not cost and not beyond and board then
                 cost, beyond, time = Nav.Walk(a.ci, from.wx, from.wy, to.wx, to.wy,
                                               (limit or rev) and { near = BOARD.near, limit = limit, reverse = rev } or BOARD)
             end
