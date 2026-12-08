@@ -729,6 +729,7 @@ local function PlanStep()
     GPS.planning = nil
     done(a, b, c)
     if not quiet then Refresh() end
+    if GPS.RetryOtherWays then GPS.RetryOtherWays() end
     Planner.ReleaseLater()
 end
 
@@ -2236,8 +2237,11 @@ local function Soon(fn)
 end
 
 -- Planned once the route is on screen, never in the way of showing it: what
--- to pick up on the way, then the other ways.
+-- to pick up on the way, then the other ways, owed to the route until they
+-- land on it (GPS.RetryOtherWays).
 local function PlanOtherWays()
+    local owed = Route()
+    if owed then owed.othersOwed = true end
     Soon(function()
         local route = Route()
         if not (route and route.dest and not route.arrived) or GPS:IsPlanning() then return end
@@ -2260,10 +2264,20 @@ local function PlanOtherWays()
         end, function(advice, ways, shop)
             if Route() ~= route then return end
             route.advice, route.others, route.shop = advice or route.advice, ways, shop or nil
+            route.othersOwed = nil
         end)
     end)
 end
 GPS.PlanOtherWays = PlanOtherWays
+
+-- After each plan: other ways a busy planner put off, asked for again
+-- (none landed after a reload, the hearthstone's line with them, 2026-12-08).
+function GPS.RetryOtherWays()
+    local route = Route()
+    if route and route.othersOwed and jobsPending == 0 and not GPS:IsPlanning() and GPS.AnySurfaceVisible() then
+        PlanOtherWays()
+    end
+end
 
 -- The route's drawn walks, saved with it for the next session's login
 -- (Route.KeepWalk), keyed as DrawWalks asks for them.
@@ -2298,6 +2312,8 @@ end
 -- now are the shown ones from here on (Route.ShowWalks).
 local function AfterRoute(onlyDraw)
     local shownRoute = Route()
+    -- Owed from now: a plan put in place of the walks' never calls for them.
+    if shownRoute and not onlyDraw then shownRoute.othersOwed = true end
     if shownRoute and ns.GPSRoute and ns.GPSRoute.ShowWalks then
         ns.GPSRoute.ShowWalks(shownRoute, shownRoute.steps, shownRoute.from)
     end
