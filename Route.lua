@@ -716,6 +716,11 @@ local function Dijkstra(g)
 end
 
 local SOLVE_ROUNDS = 48
+-- A walk is searched within this many times its least and seconds more;
+-- past that its least rises and the path is found again. Searched without
+-- bound, a walk no foot can take (up Thunder Bluff's mesa to its flight
+-- master) flooded the whole land first, three times a plan (2026-12-08).
+local DEEPEN, DEEPEN_SLACK = 3, 60
 
 -- The shortest path with its walks priced on the walking grid: only walks a
 -- best path takes are looked up, then the path is found again until it
@@ -735,7 +740,10 @@ local function Solve(g)
             local e = path[i].edge
             if e.kind == "travel" and not g.walkSec[from * WALK_KEY + path[i].node] then
                 fresh = true
-                if not PriceWalk(g, from, path[i].node, U - (cost - e.sec)) then beyond = true end
+                local room = U - (cost - e.sec)
+                local deep = e.sec * DEEPEN + DEEPEN_SLACK
+                if deep < room then room = deep end
+                if not PriceWalk(g, from, path[i].node, room) then beyond = true end
             end
         end
         if not fresh then return path, cost end

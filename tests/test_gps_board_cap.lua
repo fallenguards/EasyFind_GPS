@@ -89,5 +89,15 @@ function tests.foundFromTheSpot_isTheWalk()
     H.assertTrue(math.abs(sec - (2 + 1500 / 7)) < 0.01, tostring(sec))
 end
 
+-- The solve never prices a walk without bound: within a few times its
+-- least, else its least rises (three floods to Thunder Bluff's flight
+-- master, 6.3 of a plan's 7.3 s, 2026-12-08).
+function tests.theSolve_boundsEveryWalkByItsLeast()
+    local solve = Cut(Source(), "local function Solve(g)", "\nend\n")
+    H.assertTrue(solve:find("local deep = e.sec * DEEPEN + DEEPEN_SLACK\n                if deep < room then room = deep end\n"
+        .. "                if not PriceWalk(g, from, path[i].node, room) then beyond = true end", 1, true) ~= nil)
+    H.assertTrue(Source():find("local DEEPEN, DEEPEN_SLACK = 3, 60", 1, true) ~= nil)
+end
+
 local pass, fail, failures = H.runSuite("GpsBoardCap", tests)
 return { pass = pass, fail = fail, failures = failures }
