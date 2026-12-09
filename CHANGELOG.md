@@ -4,6 +4,32 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.15.0] - 2026-12-09
+
+### Added
+- **Dangerous areas in three levels**: Off, Creatures above my level, or Keep to the roads. When going through the creatures would be much faster, a line under the route offers that way
+- **Craftsman's Writs**: Alt+click a writ in your bags for directions to its customer, and its search row names what it asks for (WoW Forever)
+- **Quests in ClassicUI Forever's quest log**: Alt-click one for directions
+- **Avoided transport**: when a flight, boat or zeppelin you set under Avoid would get you there sooner, a line under the route says so
+- **Target key**: each press targets the step's next creature in turn. In a fight it never drops a living enemy
+
+### Changed
+- **Climbs**: a step says climb, and the beacon shows how far up, only at a known tower, never on a road that rises
+- **Rides in guides**: a step to take a ride to a zone leads to where that ride lands, wherever you are
+- **Hearthstone and other ways**: their lines show reliably, also after a reload
+- **Previewed routes**: a route previewed from somewhere else has no beacon
+- **Planning**: routes to a spot with no ground way in, such as a lift's foot, plan faster
+
+### Fixed
+- **Oribos**: its places have directions again (retail)
+- **Zones on another continent**: a route to a zone planned from elsewhere goes to its nearest part again
+- **The arrow at a walk's start**: no longer swings around and back
+- **The map's end icon**: stays whole at every zoom
+- **The map's route line**: no flicker at the map's edge
+- **Trip fields**: after a pick, the cursor no longer jumps into another field
+
+---
+
 ## [1.14.0] - 2026-12-06
 
 ### Added

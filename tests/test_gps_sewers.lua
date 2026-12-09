@@ -20,7 +20,7 @@ local function Load()
 end
 
 local WEST = { 1300, 1000 }               -- Tirisfal, west of the city
-local FARANELL = { 1434.48, 404.854 }     -- in the Apothecarium (VMaNGOS spawn)
+local FARANELL = { 1434.48, 404.854 }     -- in the Apothecarium (world database spawn)
 
 local tests = {}
 
