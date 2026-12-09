@@ -2280,8 +2280,13 @@ function Nav.Path(ci, ax, ay, bx, by, opts)
     local landing = {}
     for j = 1, #jumps do landing[jumps[j].v] = true end
     for j = 1, #levels do landing[levels[j].v] = true end
-    local keep, checks = { 1 }, 0
-    local i = 2
+    -- Pulled from the start itself: the middle of the player's own cell,
+    -- kept always, lay behind him as often as not, and the walk began with
+    -- a stub out and back that turned the arrow round (/efd arrowflip,
+    -- 2026-12-09: five flips standing outside Booty Bay's tunnel).
+    ft[1], fg[1] = Tile(w, keyA), ga
+    local keep, checks = {}, 0
+    local i = 1
     while i <= n do
         keep[#keep + 1] = i
         local j = i + 1

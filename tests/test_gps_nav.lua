@@ -86,9 +86,10 @@ function tests.path_pulledStraightAcrossTheTiles()
     local landing = {}
     for _, j in ipairs(jumps or {}) do landing[j.v] = true end
     local n = #pts / 2
-    H.assertTrue(n >= 5, "a drawn way")
-    -- The first and last points are the ends themselves; the cell middles
-    -- beside them stand.
+    H.assertTrue(n >= 4, "a drawn way")
+    -- The first and last points are the ends themselves; the end's cell
+    -- middle beside it stands. The start's is pulled too: kept, it lay
+    -- behind the player as often as not (/efd arrowflip, 2026-12-09).
     for v = 2, n - 3 do
         if not landing[v + 1] then
             H.assertEq(Nav.Straight(0, pts[2 * v - 1], pts[2 * v], pts[2 * v + 3], pts[2 * v + 4]), false,
