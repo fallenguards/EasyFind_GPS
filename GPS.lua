@@ -2224,6 +2224,24 @@ local function OtherWays(route)
             ways[#ways + 1] = { way = "cut", total = total, avoid = avoid, base = shown }
         end
     end
+    -- A transport the player's own Avoid switches leave out, offered when it
+    -- gets there sooner: a switch left on shows itself ("i forgot i had that
+    -- on", 2026-12-09). Taking it lifts it for this route only.
+    if offer then
+        local avoid, lifted = {}, false
+        for k, v in pairs(base) do avoid[k] = v end
+        for i = 1, #NO_TRANSPORT do
+            local kind = NO_TRANSPORT[i]
+            if kind ~= "hearth" and base[kind] == true then avoid[kind], lifted = false, true end
+        end
+        if lifted then
+            local steps, total = GPS:BuildStops(route, route.via, avoid, true)
+            local by = steps and WayOf(steps)
+            if by and by ~= "walk" and total and shown and total <= shown - 15 then
+                ways[#ways + 1] = { way = "avoided", by = by, total = total, avoid = avoid, base = shown }
+            end
+        end
+    end
     table.sort(ways, function(a, b) return a.total < b.total end)
     for i = #ways, OTHER_WAYS + 1, -1 do ways[i] = nil end
     return ways
@@ -2845,7 +2863,8 @@ local function TipEnter(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetText(self.text:GetText() or "", nil, nil, nil, nil, true)
     local tip = self.tip
-    local key = tip and (tip.report and "GPS_REPORT_TT" or tip.other and "GPS_OTHER_WAY_TT"
+    local key = tip and (tip.report and "GPS_REPORT_TT"
+        or tip.other and (tip.other.way == "avoided" and "GPS_AVOIDED_TT" or "GPS_OTHER_WAY_TT")
         or tip.detour and "GPS_ADVICE_DETOUR_TT" or tip.shop and "GPS_SHOP_TT") or "GPS_ADVICE_TT"
     -- A detour lists the way trips like this would go once it is learned.
     local way = tip and tip.detour and tip.way
@@ -2958,6 +2977,11 @@ local function AdviceLines(route)
             end
         elseif other.way == "cut" then
             out[#out + 1] = { text = sformat(L["GPS_CUT_THROUGH_FMT"], EtaText(-more)), other = other }
+        elseif other.way == "avoided" then
+            -- What the switch costs, said as the player set it ("(under
+            -- Avoid) is very confusing", 2026-12-09).
+            out[#out + 1] = { text = sformat(L["GPS_AVOIDED_" .. other.by:upper() .. "_FMT"], EtaText(-more)),
+                              other = other }
         else
         local diff = sformat(L[more >= 0 and "GPS_WAY_LONGER_FMT" or "GPS_WAY_SHORTER_FMT"], EtaText(math.abs(more)))
         local way = sformat(L["GPS_WAY_" .. other.way:upper() .. "_FMT"], diff)

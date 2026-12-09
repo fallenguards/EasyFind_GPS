@@ -134,5 +134,58 @@ function tests.theLine_isNamedInEveryLanguage()
     end
 end
 
+-- A transport the player's own Avoid switches leave out: offered when it
+-- saves 15 s or more, named as under Avoid, lifted for that route only
+-- (flight paths left on for weeks, 2026-12-09).
+local function AvoidedWays(totals)
+    local src = Source()
+    local GPS = {}
+    local env = setmetatable({
+        GPS = GPS, DB = function() return {} end, ns = { GPSRoute = { AVOID_KIND = { taxi = "taxi" } } },
+    }, { __index = _G })
+    function GPS:BuildStops(_, _, avoid)
+        if avoid.taxi == false then return { { kind = "taxi" } }, totals.flown end
+        return { { kind = "travel" } }, totals.shown
+    end
+    GPS.UsesHearth = function() return nil end
+    GPS.Avoids = function() return nil end
+    local chunk = Cut(src, "local OTHER_WAYS = 2", "\n-- The name of the hearthstone") .. "\nreturn OtherWays"
+    return assert(load(chunk, "=GPS.lua other ways", "t", env))()
+end
+
+function tests.anAvoidedTransport_thatSaves_isOffered()
+    local route = { steps = {}, hearthSeen = true, wayAvoid = { taxi = true, danger = false } }
+    local found
+    for _, w in ipairs(AvoidedWays({ shown = 360, flown = 150 })(route)) do
+        if w.way == "avoided" then found = w end
+    end
+    H.assertNotNil(found, "three and a half minutes saved: offered")
+    H.assertEq(found.by, "taxi", "named by the way it takes")
+    H.assertTrue(found.avoid.taxi == false and found.avoid.danger == false, "only the transport lifted")
+    H.assertTrue(route.wayAvoid.taxi == true, "the route's own set untouched until taken")
+    for _, w in ipairs(AvoidedWays({ shown = 360, flown = 350 })(route)) do
+        H.assertTrue(w.way ~= "avoided", "10 s is not worth it")
+    end
+    for _, w in ipairs(AvoidedWays({ shown = 360, flown = 150 })({ steps = {}, hearthSeen = true, wayAvoid = {} })) do
+        H.assertTrue(w.way ~= "avoided", "nothing avoided: nothing to offer")
+    end
+end
+
+function tests.theAvoidedLine_isNamedInEveryLanguage()
+    local src = Source()
+    H.assertTrue(src:find('L["GPS_AVOIDED_" .. other.by:upper() .. "_FMT"]', 1, true) ~= nil, "a sentence per transport")
+    H.assertTrue(src:find('tip.other.way == "avoided" and "GPS_AVOIDED_TT"', 1, true) ~= nil, "its own tooltip")
+    for _, locale in ipairs({ "enUS", "deDE", "esES", "esMX", "frFR", "itIT", "koKR", "ptBR", "ruRU", "zhCN", "zhTW" }) do
+        local f = assert(io.open(H.Path("Locales/" .. locale .. ".lua"), "rb"))
+        local text = f:read("*a")
+        f:close()
+        for _, kind in ipairs({ "TAXI", "BOAT", "ZEPPELIN", "PORTAL", "TELEPORT" }) do
+            local fmt = text:match('L%["GPS_AVOIDED_' .. kind .. '_FMT"%]%s*=%s*"([^"]*)"')
+            H.assertTrue(fmt ~= nil and select(2, fmt:gsub("%%s", "")) == 1, locale .. " " .. kind .. ": one %s")
+        end
+        H.assertTrue(text:find('L["GPS_AVOIDED_TT"]', 1, true) ~= nil, locale .. ": the tooltip")
+    end
+end
+
 local pass, fail, failures = H.runSuite("GPSDangerLevels", tests)
 return { pass = pass, fail = fail, failures = failures }
