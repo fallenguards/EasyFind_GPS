@@ -839,14 +839,16 @@ local function FloorHint(_, p)
 end
 
 -- A destination's floor in a room above or below the ground outside (an
--- inn's upper floor, a basement), from its spawn's height (Floors); inside
--- where the walk ends indoors under open ground (a cave under its hill).
+-- inn's upper floor, a basement), or inside a cave under its hill, from
+-- its spawn's height (Floors).
 local function GoalFloor(p)
-    local F, Nav = ns.GPSFloors, ns.GPSNav
+    local F = ns.GPSFloors
     if not (p and p.wx) then return nil end
+    -- From a known spawn's height only: the grid's own guess said "inside"
+    -- on Booty Bay's open deck (2026-12-09).
     local level = F and F.Level and F.Level(p.ci, p.wx, p.wy)
     if level == "upper" or level == "lower" then return level end
-    if level or (Nav and Nav.InsideAt and Nav.InsideAt(p.ci, p.wx, p.wy)) then return "inside" end
+    if level then return "inside" end
     return nil
 end
 
@@ -2521,11 +2523,10 @@ local function SewerPieces(step, from, env)
     return { first, rest }
 end
 
-local CLIMB_WORDS = { [1] = "GPS_STEP_CLIMB_FMT", [-1] = "GPS_STEP_DESCEND_FMT" }
 local CLIMB_SPLIT = 15    -- yards walked on each side of a climb's foot before it is a step of its own
 local CLIMB_WINDS = 2.5   -- a climb walks this many times the ground it covers
 -- The rule pieces are cut by: a route kept from an older one is planned again.
-local CLIMB_RULE = 3
+local CLIMB_RULE = 4
 local ENTRY_MAX = 60      -- yards from a climb's foot looked along for the way in
 local TOWER_YD = 15       -- a flight point this near a climb's top: the flight tower
 local ZEPPELINS = { zeppelin = true, skyship = true }
@@ -2617,12 +2618,18 @@ local function ClimbPieces(step, from, env, data, before, after)
     local map = env.zoneAt and env.zoneAt(ci, fxv, fyv)
     local mx, my
     if map and env.mapPos then mx, my = env.mapPos(ci, fxv, fyv, map) end
-    local split = mx and at >= CLIMB_SPLIT and path.len - at >= CLIMB_SPLIT and (kind or (up and step.goalName))
+    -- Only a climb the data names (a flight master's or a zeppelin's tower at
+    -- its top) is a step of its own and worded as one: the grid cannot tell
+    -- stairs from a ramp, and "Walk to the stairs", "Climb up to Ashenvale"
+    -- led up Orgrimmar's ramp out (2026-12-09: "stop being so specific").
+    local split = mx and at >= CLIMB_SPLIT and path.len - at >= CLIMB_SPLIT and kind
     -- The climb's top and foot heights: the beacon marks how far up it is.
     local rise = up and { top = path.zs[topV], foot = path.zs[footV] } or nil
     if not split then
-        if step.goalName then step.text = sformat(L[CLIMB_WORDS[dir]], step.goalName) end
-        step.rise = rise
+        if kind and up and step.goalName then step.text = sformat(L["GPS_STEP_CLIMB_TOWER_FMT"], step.goalName) end
+        -- The beacon's "yd up" too: a road out of Orgrimmar's Valley of
+        -- Spirits that rises 25 yd read as a climb (2026-12-09).
+        step.rise = kind and rise or nil
         return nil
     end
     local first, rest = {}, {}
@@ -2633,10 +2640,8 @@ local function ClimbPieces(step, from, env, data, before, after)
     first.climbSplit, rest.climbSplit = CLIMB_RULE, CLIMB_RULE
     first.rise, rest.rise = nil, rise
     if up then
-        first.text = L[kind and TOWER_WORDS[kind].to or "GPS_STEP_TO_WAY_UP"]
-        if not kind then
-            rest.text = sformat(L["GPS_STEP_CLIMB_FMT"], step.goalName)
-        elseif step.goalName then
+        first.text = L[TOWER_WORDS[kind].to]
+        if step.goalName then
             rest.text = sformat(L["GPS_STEP_CLIMB_TOWER_FMT"], step.goalName)
         else
             rest.text = L["GPS_STEP_CLIMB_TOWER"]

@@ -2027,9 +2027,11 @@ function tests.goalInARoom_theWalkNamesItsFloor()
     H.assertNil(steps[#steps].text:find("GPS_FLOOR", 1, true), steps[#steps].text)
 end
 
--- One in a cave under its hill (Chol'aruk, Forever): the walk says inside,
--- by the spawn's level or, its height unknown, by the floor it ends on; the
--- spot is marked a journey's end before any walk there is asked.
+-- One in a cave under its hill (Chol'aruk, Forever): the walk says inside
+-- by the spawn's level only; its height unknown, no word (the grid's guess
+-- said "inside" on Booty Bay's open deck, 2026-12-09), though the walk still
+-- ends on the cave's floor: the spot is marked a journey's end before any
+-- walk there is asked.
 function tests.goalInACave_theWalkSaysInside()
     local _, ns, Route = fresh()
     local goals = {}
@@ -2039,8 +2041,8 @@ function tests.goalInACave_theWalkSaysInside()
     }
     ns.GPSNav = { InsideAt = function(_, x) return x == 2000 end, Ensure = function() return false end }
     local steps = build(Route, P(1, 0.1, 0.1), { name = "Chol'aruk", mapID = 1, x = 0.2, y = 0.1 })
-    H.assertEq(steps[#steps].floor, "inside", "its height unknown: the floor the walk ends on")
-    H.assertTrue(steps[#steps].text:sub(-#" (GPS_FLOOR_INSIDE)") == " (GPS_FLOOR_INSIDE)", steps[#steps].text)
+    H.assertNil(steps[#steps].floor, "its height unknown: no word")
+    H.assertNil(steps[#steps].text:find("GPS_FLOOR", 1, true), steps[#steps].text)
     H.assertEq(goals[1], 2000, "marked a journey's end")
     steps = build(Route, P(1, 0.1, 0.1), { name = "Kobold Miner", mapID = 1, x = 0.3, y = 0.1 })
     H.assertEq(steps[#steps].floor, "inside", "a known spawn's level")
