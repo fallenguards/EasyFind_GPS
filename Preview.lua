@@ -366,6 +366,20 @@ Preview.Span = Span
 local legPts = {}
 local pen = { n = 0, past = false }
 
+-- Past the map once, past till the map closes or shows another: asked
+-- afresh each frame, a view on the edge of the game's own (another addon's
+-- world around it) flipped every few frames, and the line beyond the edge
+-- came and went (/efd mapline, 2026-12-09: 70 points, 52, 70, twenty
+-- times in 47 s). Drawn past an edge out of view, nothing shows.
+local viewPast = { map = nil, on = false }
+local function ViewPast(mapID)
+    if viewPast.map ~= mapID then viewPast.map, viewPast.on = mapID, false end
+    if not viewPast.on and ns.MapViewPast and ns.MapViewPast() then viewPast.on = true end
+    return viewPast.on
+end
+-- On Preview: the draw is at Lua's 60 upvalues.
+Preview.ViewPast, Preview._viewPast = ViewPast, viewPast
+
 -- A step's point on the shown map, in canvas pixels, or nothing when it
 -- is not on that map.
 local function OnCanvas(p, mapID)
@@ -729,7 +743,7 @@ local function Draw()
     end
     if changed and not gamePin then PinEnd(route, mapID) end
     shownMap, shownIndex = mapID, Shown()
-    pen.past = ns.MapViewPast ~= nil and ns.MapViewPast()
+    pen.past = Preview.ViewPast(mapID)
     local span, round = px(Span()), px(ROUND)
     local cw, ch = canvas:GetWidth(), canvas:GetHeight()
     local active = route.arrived and #route.steps + 1 or (route.active or 1)
@@ -1108,7 +1122,10 @@ if WorldMapFrame then
         since = 0.1
         driver:SetScript("OnUpdate", Tick)
     end)
-    WorldMapFrame:HookScript("OnHide", function() driver:SetScript("OnUpdate", nil) end)
+    WorldMapFrame:HookScript("OnHide", function()
+        driver:SetScript("OnUpdate", nil)
+        viewPast.map = nil
+    end)
 end
 
 -- For the dev tools: the end on the map shown and the map's pin taken as its mark.

@@ -154,8 +154,10 @@ function tests.whereTheViewShowsPastTheMap_theLineRunsOn()
     local f = assert(io.open(H.Path("Preview.lua"), "rb"))
     local src = f:read("*a")
     f:close()
-    H.assertTrue(src:find("pen.past = ns.MapViewPast ~= nil and ns.MapViewPast()", 1, true) ~= nil,
-        "asked of EasyFind at each drawing")
+    -- Asked of EasyFind, the answer kept while the same map shows (a view on
+    -- the edge flipped it each few frames, 2026-12-09: test_map_view_past).
+    H.assertTrue(src:find("pen.past = Preview.ViewPast(mapID)", 1, true) ~= nil
+        and src:find("ns.MapViewPast and ns.MapViewPast()", 1, true) ~= nil, "asked of EasyFind, kept")
     H.assertTrue(src:find("drawn.past == pen.past", 1, true) ~= nil, "a change of it draws again")
 end
 
