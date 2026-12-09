@@ -783,6 +783,10 @@ local function Field(ed, i)
         ed:Open(row)
     end)
     box:HookScript("OnMouseDown", function(self) self._blockAutoFocus = nil end)
+    -- Left, refused again: a click had lifted it for good, and the field shown
+    -- anew while a way was found took the client's focus, its recent searches
+    -- over the "Finding a way" line (2026-12-09).
+    box:HookScript("OnEditFocusLost", function(self) self._blockAutoFocus = true end)
     box:HookScript("OnEscapePressed", function(self) self:ClearFocus() end)
     -- After the client's own focus scripts, which tint the glass.
     box:HookScript("OnEditFocusGained", function(self) TintGlass(self, ns.GPS.Ink(ed.frame)) end)
