@@ -185,10 +185,21 @@ end
 -- solid: a disc in the theme's fill under the shape, so the map's pins
 -- and art stop showing through its glass.
 local DISC = 0.86   -- of the frame: up to the ring
+-- The size its layers' nudges are set for (the map's 30): Fit scales them
+-- with it. Kept at a unit each, a mark sized for a map zoomed far in came
+-- apart into three (OpenMap's deepest zoom, 2026-12-09: 1 unit of an 8).
+local NUDGED_AT = 30
+local function Nudge(r, host, dx, dy)
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", host, "TOPLEFT", dx, dy)
+    r:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", dx, dy)
+end
+
 function WorldPin.NewEmblem(parent, solid)
     local seat = CreateFrame("Frame", nil, parent)
+    local disc
     if solid then
-        local disc = seat:CreateTexture(nil, "ARTWORK", nil, 0)
+        disc = seat:CreateTexture(nil, "ARTWORK", nil, 0)
         disc:SetTexture(WHITE)
         disc:SetPoint("CENTER")
         local m = seat:CreateMaskTexture()
@@ -196,12 +207,6 @@ function WorldPin.NewEmblem(parent, solid)
         m:SetAllPoints(disc)
         disc:AddMaskTexture(m)
         Tint(disc, "disc", 0.94)
-        -- The disc sized with the frame by the one call that sizes it: a
-        -- size event is not to be had while the map sizes the mark hidden.
-        function seat:Fit(size)
-            self:SetSize(size, size)
-            disc:SetSize(size * DISC, size * DISC)
-        end
         seat.disc = disc
     end
     local glow = seat:CreateTexture(nil, "ARTWORK", nil, 1)
@@ -209,9 +214,23 @@ function WorldPin.NewEmblem(parent, solid)
     glow:SetBlendMode("ADD")
     glow:SetAllPoints(seat)
     Tint(glow, "halo", 0.35)
-    Shaped(seat, 0.8, -1.2, 3, "extrude", 1)
-    Shaped(seat, 0, 0, 4, "face", 1)
-    Shaped(seat, -1, 1, 5, "rim", 0.5, nil, "ADD")
+    local layers = {
+        { 0.8, -1.2, Shaped(seat, 0.8, -1.2, 3, "extrude", 1) },
+        { 0, 0, Shaped(seat, 0, 0, 4, "face", 1) },
+        { -1, 1, Shaped(seat, -1, 1, 5, "rim", 0.5, nil, "ADD") },
+    }
+    -- Sized by the one call that sizes it, the disc and the nudges with it:
+    -- a size event is not to be had while the map sizes the mark hidden.
+    function seat:Fit(size)
+        self:SetSize(size, size)
+        if disc then disc:SetSize(size * DISC, size * DISC) end
+        local k = size / NUDGED_AT
+        for i = 1, #layers do
+            local l = layers[i]
+            Nudge(l[3], self, l[1] * k, l[2] * k)
+            Nudge(l[4], self, l[1] * k, l[2] * k)
+        end
+    end
     return seat
 end
 
