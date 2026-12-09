@@ -456,17 +456,21 @@ local function SplitWalks(steps, dest, origin)
     local ci, wx, wy
     if origin then ci, wx, wy = origin.ci, origin.wx, origin.wy else ci, wx, wy = PlayerWorldPos() end
     if not (Route and Route.SplitWalks and ci and C_Map.GetMapPosFromWorldPos) then return steps end
-    local here = origin and origin.m or C_Map.GetBestMapForUnit("player")
-    continentOf[ci] = continentOf[ci] or ContinentAbove(here)
+    -- The start's map, or the player's while he stands on the start's
+    -- continent: a route previewed on Kalimdor from Booty Bay read its zones
+    -- on the Eastern Kingdoms' map, found none and walked to Ashenvale's
+    -- middle (/efd gpssplit, 2026-12-09).
+    local pci, px, py = PlayerWorldPos()
+    local here = origin and origin.m or (pci == ci and C_Map.GetBestMapForUnit("player")) or nil
     for i = 1, #steps do
         local p = steps[i].arrive
         if p and p.ci and p.m and not continentOf[p.ci] then continentOf[p.ci] = ContinentAbove(p.m) end
     end
+    continentOf[ci] = continentOf[ci] or ContinentAbove(here)
     local start = { ci = ci, wx = wx, wy = wy }
     local hereInfo = here and IsCity(here) and C_Map.GetMapInfo(here)
     local db = DB()
     -- The player's own zone, while the walk sets out from where they stand.
-    local pci, px, py = PlayerWorldPos()
     local atStart = pci == ci and px ~= nil and (px - wx) ^ 2 + (py - wy) ^ 2 <= 900
     local ok, out = pcall(Route.SplitWalks, steps, start, ns.GPSData, {
         zoneAt = ZoneAt, mapPos = MapPos, isCity = IsCity,
@@ -1476,7 +1480,8 @@ function GPS.Replanned(route, steps, total, advice)
     local set = GPS.RouteStart(route)
     local here = set or GPS.PlayerStart()
     -- Set out from where the player stands indoors (a mine): its walks keep an indoor floor there.
-    route.from = here and { ci = here.ci, wx = here.wx, wy = here.wy, inside = not set and IsIndoors and IsIndoors() or nil } or nil
+    route.from = here and { ci = here.ci, wx = here.wx, wy = here.wy, m = here.m,
+                            inside = not set and IsIndoors and IsIndoors() or nil } or nil
     GPS.MarkStartIndoors(route)
     closing.step = nil
 end
@@ -2000,7 +2005,8 @@ function GPS.Navigated(dest, steps, total, advice, stops, avoid)
     -- Planned from elsewhere: the route waits there until the player comes.
     local origin = StartPoint()
     local here = origin or GPS.PlayerStart()
-    local from = here and { ci = here.ci, wx = here.wx, wy = here.wy,
+    -- Its map too: the split by zone reads the start's continent from it.
+    local from = here and { ci = here.ci, wx = here.wx, wy = here.wy, m = here.m,
                             inside = not origin and IsIndoors and IsIndoors() or nil } or nil
     local Engine = ns.GPSRoute
     local flies = Engine and select(2, Engine.Riding(ns.GPSData)) ~= nil
