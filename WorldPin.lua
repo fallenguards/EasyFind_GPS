@@ -914,6 +914,15 @@ local function Update(dt)
         HideFace(host)
         return
     end
+    -- Planned from somewhere else, its start not reached yet (a preview):
+    -- nothing in the world, as nothing else follows it till then (a beacon
+    -- over its step, 2026-12-09: "makes no sense").
+    local GPS = ns.GPS
+    if GPS and GPS.RouteStart and GPS.RouteStart(route) then
+        frame:Hide()
+        HideFace(host)
+        return
+    end
     -- The game's marker heads for a way out, not the spot: neither shows,
     -- the arrow and the minimap line still lead.
     if MarkerLeadsElsewhere(current) then
