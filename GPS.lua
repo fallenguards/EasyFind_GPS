@@ -964,6 +964,7 @@ local function DepartureText(step)
     local Boats = ns.GPSBoats
     local wait = Boats and step.route and step.stop and Boats.WaitAt(step.route, step.stop, 0)
     if not wait then return nil end
+    if Boats.WatchRide then Boats.WatchRide() end
     return sformat(L["GPS_LEAVES_IN_FMT"], sformat("%d:%02d", math.floor(wait / 60), math.floor(wait % 60)))
 end
 
@@ -7858,6 +7859,7 @@ do
                 if d then d.gpsFollowQuest = (v ~= "idle") and v or nil end
             end)
         Switch("gpsQuestNext", L["GPS_QUEST_NEXT"], L["GPS_QUEST_NEXT_TT"], function() end)
+        Switch("gpsBoatAlert", L["GPS_BOAT_ALERT"], L["GPS_BOAT_ALERT_TT"], function() end)
         Check("autoFly", L["GPS_AUTO_FLY"], L["GPS_AUTO_FLY_TT"],
             function() local d = DB() return d ~= nil and d.gpsAutoFly == true end,
             function(on)
@@ -7948,7 +7950,9 @@ do
         Place("avoid_danger")
         Place("click")
         Place("arriveYards")
-        for _, key in ipairs({ "gpsDangerWarn", "gpsHearthTip", "gpsZoneSteps", "arriveAnyFloor", "autoFly" }) do Place(key) end
+        for _, key in ipairs({ "gpsDangerWarn", "gpsHearthTip", "gpsZoneSteps", "arriveAnyFloor", "autoFly", "gpsBoatAlert" }) do
+            Place(key)
+        end
 
         Section(QUESTS_LABEL or "Quests")
         Place("gpsFollowQuest")

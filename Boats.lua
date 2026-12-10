@@ -159,6 +159,47 @@ function Boats.WaitAt(routeID, stop, arriveIn)
     return (seen.epoch + st.at - (now + (arriveIn or 0))) % route.period
 end
 
+-- The ride the route waits for at its dock: shortly before it leaves, a
+-- line on screen, the warning sound and the taskbar flashing (one waiting
+-- at the dock is often in another window). Looked at each second only while
+-- such a step is up (Boats.WatchRide, from the step's text).
+Boats.ALERT_AT = 30
+Boats.alerted = {}
+
+function Boats.RideStep()
+    local GPS = ns.GPS
+    local route = GPS and GPS.CurrentRoute and GPS.CurrentRoute()
+    local step = route and not route.arrived and route.steps and route.steps[route.active or 1]
+    return step and step.route and step.stop and step or nil
+end
+
+function Boats.AlertTick()
+    local step = Boats.RideStep()
+    if not step then
+        if Boats.alertTicker then Boats.alertTicker:Cancel() end
+        Boats.alertTicker = nil
+        return
+    end
+    local db = EasyFind.db
+    if db and db.gpsBoatAlert == false then return end
+    local wait = Boats.WaitAt(step.route, step.stop, 0)
+    if not wait or wait > Boats.ALERT_AT then return end
+    local leaves = math.floor((GetServerTime() + wait) / 10)
+    local key = tostring(step.route) .. ":" .. tostring(step.stop) .. ":" .. leaves
+    if Boats.alerted[key] then return end
+    local go, ci, x, y = step.go, Here()
+    if not (go and go.ci == ci and go.wx and x and (go.wx - x) ^ 2 + (go.wy - y) ^ 2 <= NEAR_YD * NEAR_YD) then return end
+    Boats.alerted[key] = true
+    if UIErrorsFrame then UIErrorsFrame:AddMessage(string.format(ns.L["GPS_BOAT_ALERT_FMT"], math.floor(wait)), 1, 0.82, 0) end
+    if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then PlaySound(SOUNDKIT.RAID_WARNING) end
+    if FlashClientIcon then FlashClientIcon() end
+end
+
+function Boats.WatchRide()
+    if Boats.alertTicker or not (C_Timer and C_Timer.NewTicker) then return end
+    Boats.alertTicker = C_Timer.NewTicker(1, Boats.AlertTick)
+end
+
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("ZONE_CHANGED")

@@ -59,7 +59,7 @@ function tests.offUnlessPicked()
     local src = Source()
     H.assertTrue(src:find('Check("autoFly", L["GPS_AUTO_FLY"], L["GPS_AUTO_FLY_TT"],\n            function() local d = DB() return d ~= nil and d.gpsAutoFly == true end', 1, true) ~= nil,
         "a switch reading off unless set")
-    H.assertTrue(src:find('"arriveAnyFloor", "autoFly" }) do', 1, true) ~= nil, "placed on the page")
+    H.assertTrue(src:find('"arriveAnyFloor", "autoFly", "gpsBoatAlert" }) do', 1, true) ~= nil, "placed on the page")
 end
 
 function tests.on_theRoutesFlightIsTaken_atItsMaster()
