@@ -421,6 +421,22 @@ local function ContinentAbove(mapID)
     return nil
 end
 
+-- A continent's name in the client's language, from a flight master on it.
+GPS.continentNames = {}
+function GPS.ContinentName(ci)
+    local known = GPS.continentNames[ci]
+    if known then return known end
+    for _, node in pairs(ns.GPSData and ns.GPSData.nodes or {}) do
+        local cont = node.ci == ci and node.m and ContinentAbove(node.m)
+        local info = cont and C_Map.GetMapInfo(cont)
+        if info and info.name and info.name ~= "" then
+            GPS.continentNames[ci] = info.name
+            return info.name
+        end
+    end
+    return "?"
+end
+
 local function ZoneAt(ci, wx, wy)
     local cont = continentOf[ci]
     if not (cont and C_Map.GetMapInfoAtPosition) then return nil end
@@ -566,6 +582,8 @@ function GPS:BuildRoute(dest, via, avoid, quick, draw, startFrom, dropLimit, lea
                        start = origin, draw = draw, dropLimit = dropLimit, learned = learned,
                        startIndoors = not planned and IsIndoors and IsIndoors() or nil,
                        autoLearn = not (db and db.gpsAutoLearn == false), skipLearn = GPS.SkipFor(dest) }
+        -- avoid.unlearned == false: every flight point counts as learned.
+        if avoid and avoid.unlearned == false then opts.known = false end
         -- The advice feeds the lines and the stops learned on the way: with
         -- both off it is not worked out.
         if quick or (db and db.gpsShowDetours == false and db.gpsAutoLearn == false) then opts.advise = false end
@@ -2176,11 +2194,38 @@ local function WayOf(steps)
     return "walk"
 end
 
+-- The continent of a plan's first flight; nil when it flies nowhere.
+function GPS.FirstFlightContinent(steps)
+    local nodes = ns.GPSData and ns.GPSData.nodes or {}
+    for i = 1, steps and #steps or 0 do
+        if steps[i].kind == "taxi" then
+            local node = nodes[steps[i].nodeID]
+            return node and node.ci
+        end
+    end
+    return nil
+end
+
+-- Whether this character has flight points on record on a continent: a
+-- flight master's map shows all it has learned there, so none means no
+-- map opened there since the GPS was installed.
+function GPS.FlightsRecordedOn(ci)
+    local nodes = ns.GPSData and ns.GPSData.nodes or {}
+    for id in pairs(ns.GPSRoute and ns.GPSRoute.recordedKnown or {}) do
+        if nodes[id] and nodes[id].ci == ci then return true end
+    end
+    return false
+end
+
 local function OtherWays(route)
     local db = DB()
     local offer = not (db and db.gpsShowOtherWays == false)
     local hearth = not (db and db.gpsHearthTip == false) and not route.hearthSeen
-    if not (offer or hearth) then return nil end
+    -- A classic client tells its flight points only at a flight master's
+    -- map: a route that walks for want of them says so (2026-12-10).
+    local sync = not route.flightSyncSeen and ns.GPSData and ns.GPSData.classic
+        and not GPS.FirstFlightContinent(route.steps)
+    if not (offer or hearth or sync) then return nil end
     local base = route.wayAvoid or GPS.Avoids() or {}
     local best = WayOf(route.steps)
     local found, ways = { [best] = true }, {}
@@ -2250,6 +2295,16 @@ local function OtherWays(route)
     end
     table.sort(ways, function(a, b) return a.total < b.total end)
     for i = #ways, OTHER_WAYS + 1, -1 do ways[i] = nil end
+    if sync then
+        local avoid = {}
+        for k, v in pairs(base) do avoid[k] = v end
+        avoid.unlearned = false
+        local steps, total = GPS:BuildStops(route, route.via, avoid, true)
+        local ci = GPS.FirstFlightContinent(steps)
+        if ci and total and shown and total < shown and not GPS.FlightsRecordedOn(ci) then
+            table.insert(ways, 1, { way = "flightsync", ci = ci, total = total, base = shown })
+        end
+    end
     return ways
 end
 
@@ -2878,7 +2933,7 @@ local function TipEnter(self)
         GameTooltip:AddLine(L["GPS_ADVICE_DETOUR_WAY_TT"], 1, 1, 1, true)
         for _, text in ipairs(way) do GameTooltip:AddLine("- " .. text, 0.8, 0.8, 0.8, true) end
         GameTooltip:AddLine(L["GPS_ADVICE_ADD_STOP_TT"], 1, 1, 1, true)
-    else
+    elseif not (tip and tip.sync) then
         GameTooltip:AddLine(L[key], 1, 1, 1, true)
     end
     GameTooltip:Show()
@@ -2937,7 +2992,18 @@ local function TipsAfter(tips, i, n)
     local out = {}
     for t = 1, tips and #tips or 0 do
         local step = tips[t].step
-        if (i and step == i) or (not i and (not step or step > n)) then out[#out + 1] = tips[t] end
+        if not tips[t].lead and ((i and step == i) or (not i and (not step or step > n))) then
+            out[#out + 1] = tips[t]
+        end
+    end
+    return out
+end
+
+-- The tips drawn above the steps: a warning the whole route rests on.
+function GPS.TipsLead(tips)
+    local out = {}
+    for t = 1, tips and #tips or 0 do
+        if tips[t].lead then out[#out + 1] = tips[t] end
     end
     return out
 end
@@ -2980,6 +3046,12 @@ local function AdviceLines(route)
             if not route.hearthSeen then
                 out[#out + 1] = { text = sformat(L["GPS_HEARTH_WAY_FMT"], other.name, EtaText(-more)), other = other,
                                   dismiss = "hearthSeen" }
+            end
+        elseif other.way == "flightsync" then
+            -- Checked as drawn: gone once the route flies or a map was opened there.
+            if not (route.flightSyncSeen or GPS.FirstFlightContinent(route.steps) or GPS.FlightsRecordedOn(other.ci)) then
+                out[#out + 1] = { text = sformat(L["GPS_FLIGHT_SYNC_FMT"], GPS.ContinentName(other.ci)),
+                                  sync = true, lead = true, dismiss = "flightSyncSeen" }
             end
         elseif other.way == "cut" then
             out[#out + 1] = { text = sformat(L["GPS_CUT_THROUGH_FMT"], EtaText(-more)), other = other }
@@ -3039,6 +3111,8 @@ end
 
 -- The client's red; a font set anew takes its own color, so set after.
 GPS.DANGER_RGB = RED_FONT_COLOR and { RED_FONT_COLOR.r, RED_FONT_COLOR.g, RED_FONT_COLOR.b } or { 1, 0.13, 0.13 }
+-- A line that needs the player to act first: the flight sync warning.
+GPS.WARN_RGB = ORANGE_FONT_COLOR and { ORANGE_FONT_COLOR.r, ORANGE_FONT_COLOR.g, ORANGE_FONT_COLOR.b } or { 1, 0.5, 0.25 }
 
 -- A surface's red warning line, built on first use: its X puts it away
 -- for the trip.
@@ -3286,13 +3360,14 @@ local function Render(container)
             end
             row.text:SetWidth(mmax(40, listW - 36 - room))
             row.text:SetText(list[t].text)
-            row.text:SetTextColor(unpack(GPS.Ink(container).aside))
+            row.text:SetTextColor(unpack(list[t].sync and GPS.WARN_RGB or GPS.Ink(container).aside))
             local rowH = mmax(rowBase, (row.text:GetStringHeight() or 0) + 8)
             row:SetHeight(rowH)
             row:Show()
             y = y + rowH
         end
     end
+    if tips then PlaceTips(GPS.TipsLead(tips)) end
     for i = first, only or shown do
         local step = route.steps[i]
         local row = StepRow(container, i)
@@ -7477,11 +7552,14 @@ local function RecordKnownFlights()
     if not (ok and list) then return end
     local state = Enum.FlightPathState
     c.flights = c.flights or {}
+    -- New to the set routes were planned with (the saved one, unless set
+    -- aside): the route is planned again.
+    local used = ns.GPSRoute and ns.GPSRoute.recordedKnown or c.flights
     local here, open, learned = nil, {}, false
     for i = 1, #list do
         local n = list[i]
         if n.nodeID and (n.state == state.Current or n.state == state.Reachable) then
-            if not c.flights[n.nodeID] then learned = true end
+            if not (c.flights[n.nodeID] and used[n.nodeID]) then learned = true end
             c.flights[n.nodeID] = true
             open[n.nodeID] = true
             if n.state == state.Current then here = n.nodeID end
@@ -7512,9 +7590,11 @@ local function RecordKnownFlights()
         return steps, total, advice
     end, function(steps, total, advice)
         if not (steps and Route() == route) then return end
+        -- The other ways were worked out for the old steps.
+        route.others = nil
         GPS.Replanned(route, steps, total, advice)
         TrackStep(1)
-        AfterRoute(true)
+        AfterRoute()
     end)
 end
 
