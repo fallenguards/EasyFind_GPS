@@ -4,6 +4,14 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.15.1] - 2026-12-10
+
+### Fixed
+- **Flight paths after installing**: on WoW Forever and the Classic clients, the GPS learns your flight paths when you open a flight master's map. Until you have opened one on a continent, an orange line above the route says so whenever a flight would be quicker, and the route switches to flying as soon as you open one
+- **Lines under the route**: the Hearthstone and other suggestions are worked out again when opening a flight master's map changes the route
+
+---
+
 ## [1.15.0] - 2026-12-09
 
 ### Added
