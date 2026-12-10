@@ -98,7 +98,7 @@ end
 -- taken on the old plan.
 function tests.aPlanMadeAgain_takesNoFlight()
     local record = Slice(Source(), "local function RecordKnownFlights()")
-    H.assertTrue(record:find("if not stale then return GPS.TakeRouteFlight(route, list) end", 1, true) ~= nil)
+    H.assertTrue(record:find("if not stale then\n        if GPS.TakeRouteFlight(route, list) then return true end", 1, true) ~= nil)
 end
 
 -- A master who talks first ("I need a ride", The Sepulcher's on Forever):

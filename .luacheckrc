@@ -35,7 +35,7 @@ globals = {
 
 -- WoW API globals (read-only)
 read_globals = {
-    "GetNumQuestLogEntries", "GetQuestIndexForWatch", "GetQuestLogTitle", "QUEST_LOG", "GetNumQuestWatches", "UIErrorsFrame",
+    "GetNumQuestLogEntries", "GetQuestIndexForWatch", "GetQuestLogTitle", "QUEST_LOG", "GetNumQuestWatches", "UIErrorsFrame", "FlightMapFrame",
     "QuestMapFrame_OpenToQuestDetails", "QUESTS_LABEL", "GetQuestUiMapID", "IsLoggedIn", "GetZoneText",
     "ObjectiveTrackerFrame", "QuestMapFrame", "QuestLogFrame",
     -- WoW Lua extensions

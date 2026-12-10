@@ -7598,7 +7598,12 @@ local function RecordKnownFlights()
         local s = route.steps[i]
         if s.kind == "taxi" and s.nodeID == here and not (s.toID and open[s.toID]) then stale = true end
     end
-    if not stale then return GPS.TakeRouteFlight(route, list) end
+    if not stale then
+        if GPS.TakeRouteFlight(route, list) then return true end
+        -- Taken by hand: its landing ringed on the map.
+        if ns.GPSFlights and ns.GPSFlights.Mark then ns.GPSFlights.Mark.Show(route, list) end
+        return false
+    end
     route.via = GPS.ViaLeft(route, c.flights)
     GPS:Plan(nil, function()
         local steps, total, advice = GPS:BuildStops(route, route.via, route.wayAvoid, nil, "first")
