@@ -462,3 +462,108 @@ events:SetScript("OnEvent", function() EasyFind.API.RefreshSearchProvider(KEY) e
 for _, event in ipairs({ "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do
     Utils.RegisterEventIfValid(events, event)
 end
+
+-- ==== following quests ======================================================
+
+-- The quest the player follows: the game's tracked one (its arrow), else the
+-- first in the tracker.
+function GPS.FocusedQuest()
+    local ST = C_SuperTrack
+    local id = ST and ST.GetSuperTrackedQuestID and ST.GetSuperTrackedQuestID()
+    if id and id > 0 and QL.IsOnQuest and QL.IsOnQuest(id) then return id end
+    if QL.GetNumQuestWatches and QL.GetQuestIDForQuestWatchIndex then
+        for i = 1, QL.GetNumQuestWatches() or 0 do
+            local watched = QL.GetQuestIDForQuestWatchIndex(i)
+            if watched and watched > 0 then return watched end
+        end
+    elseif GetNumQuestWatches and GetQuestIndexForWatch and GetQuestLogTitle then
+        for i = 1, GetNumQuestWatches() or 0 do
+            local index = GetQuestIndexForWatch(i)
+            local questID = index and select(8, GetQuestLogTitle(index))
+            if questID and questID > 0 then return questID end
+        end
+    end
+    return nil
+end
+
+-- A quest's next step: the Questie extension's spots where it is installed
+-- (Era and TBC place no quest), else where the game marks it.
+function GPS.QuestStep(questID)
+    local API = EasyFind.API
+    local dest = API.HasAction and API.HasAction("questie", "questDestination")
+        and API.CallAction("questie", "questDestination", questID) or nil
+    dest = dest or Destination(questID)
+    if dest then dest.questID = dest.questID or questID end
+    return dest
+end
+
+-- Whether the quest the player tracks gets directions: "off", "idle" (when
+-- no route is running) or "always".
+function GPS.FollowMode()
+    local db = EasyFind.db
+    local mode = db and db.gpsFollowQuest
+    return (mode == "off" or mode == "always") and mode or "idle"
+end
+
+-- A quest the player just tracked (GPS.lua's tracking watch): directions to
+-- it as the setting says; true when a route was started.
+function GPS.FollowPicked(questID, route)
+    local mode = GPS.FollowMode()
+    if mode == "off" then return false end
+    local running = route and route.dest and not route.arrived
+    if running and (mode ~= "always" or route.dest.questID == questID) then return false end
+    local dest = GPS.QuestStep(questID)
+    if not dest then return false end
+    Navigate(dest, { popout = false })
+    return true
+end
+
+-- The key: directions to the focused quest's next step.
+function EasyFindGPS_FocusedQuest()
+    local questID = GPS.FocusedQuest()
+    local dest = questID and GPS.QuestStep(questID)
+    if dest then return Navigate(dest) end
+    if UIErrorsFrame then UIErrorsFrame:AddMessage(L["GPS_NO_FOCUSED_QUEST"], 1, 0.1, 0.1) end
+end
+_G["BINDING_NAME_EASYFIND_GPS_FOCUSED_QUEST"] = L["GPS_FOCUSED_QUEST_BIND"]
+
+-- A route to a quest goes on to its next step as each objective is done,
+-- then to the turn-in: told by the quest's objectives changing, never by
+-- the player moving (the nearest of an objective's spots changes as they do).
+local QuestNext = { frame = CreateFrame("Frame"), WAIT = 1 }
+
+function QuestNext.Sig(questID)
+    local parts = { QL.IsComplete and QL.IsComplete(questID) and "done" or "open" }
+    for _, o in ipairs(QL.GetQuestObjectives and QL.GetQuestObjectives(questID) or {}) do
+        parts[#parts + 1] = (o.finished and "1" or "0") .. ":" .. tostring(o.numFulfilled)
+    end
+    return table.concat(parts, ",")
+end
+
+function QuestNext.Check()
+    QuestNext.due = nil
+    local db = EasyFind.db
+    local route = GPS.CurrentRoute and GPS.CurrentRoute()
+    local questID = route and route.dest and route.dest.questID
+    if not questID or (db and db.gpsQuestNext == false) or not (QL.IsOnQuest and QL.IsOnQuest(questID)) then return end
+    local sig = QuestNext.Sig(questID)
+    if route.questSig == nil or route.questSig == sig then
+        route.questSig = sig
+        return
+    end
+    local dest = GPS.QuestStep(questID)
+    if not dest then return end
+    Navigate(dest, { popout = false })
+    local now = GPS.CurrentRoute and GPS.CurrentRoute()
+    if now then now.questSig = sig end
+end
+
+QuestNext.frame:SetScript("OnEvent", function()
+    if QuestNext.due then return end
+    QuestNext.due = true
+    Utils.SafeAfter(QuestNext.WAIT, QuestNext.Check)
+end)
+for _, event in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_UPDATE" }) do
+    Utils.RegisterEventIfValid(QuestNext.frame, event)
+end
+GPS.QuestNext = QuestNext

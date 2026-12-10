@@ -4063,10 +4063,16 @@ do
     local watch = CreateFrame("Frame")
     local clickAt
     Utils.RegisterEventIfValid(watch, "SUPER_TRACKING_CHANGED")
+    Utils.RegisterEventIfValid(watch, "QUEST_WATCH_LIST_CHANGED")
     Utils.RegisterEventIfValid(watch, "GLOBAL_MOUSE_DOWN")
     Utils.RegisterEventIfValid(watch, "GLOBAL_MOUSE_UP")
-    watch:SetScript("OnEvent", function(_, event)
+    watch:SetScript("OnEvent", function(_, event, questID, added)
         local at = GetTime()
+        -- A quest the player adds to the tracker: followed as the setting says.
+        if event == "QUEST_WATCH_LIST_CHANGED" then
+            if added and questID and clickAt == at and GPS.FollowPicked then GPS.FollowPicked(questID, Route()) end
+            return
+        end
         if event ~= "SUPER_TRACKING_CHANGED" then
             local foci = GetMouseFoci and GetMouseFoci() or { GetMouseFocus and GetMouseFocus() }
             if foci[1] and foci[1] ~= WorldFrame then clickAt = at end
@@ -4075,6 +4081,11 @@ do
         Utils.SafeAfter(0, function()
             local route = Route()
             local ST = C_SuperTrack
+            -- The player's own pick of a quest: directions to it as the setting says.
+            if clickAt == at and GPS.FollowPicked and ST and ST.IsSuperTrackingQuest and ST.IsSuperTrackingQuest()
+                and ST.GetSuperTrackedQuestID and GPS.FollowPicked(ST.GetSuperTrackedQuestID(), route) then
+                return
+            end
             if not (route and RouteTracked() and not route.arrived and ST and ST.IsSuperTrackingQuest
                 and ST.IsSuperTrackingQuest()) then
                 return
@@ -7823,6 +7834,16 @@ do
                 local d = DB()
                 if d then d.gpsAutoClose = on or nil end
             end)
+        Choice("gpsFollowQuest", L["GPS_FOLLOW_QUEST"], L["GPS_FOLLOW_QUEST_TT"], {
+                { label = _G["OFF"] or "Off", value = "off" }, { label = L["GPS_FOLLOW_IDLE"], value = "idle" },
+                { label = L["GPS_FOLLOW_ALWAYS"], value = "always" },
+            }, "idle",
+            function() return GPS.FollowMode and GPS.FollowMode() or "idle" end,
+            function(v)
+                local d = DB()
+                if d then d.gpsFollowQuest = (v ~= "idle") and v or nil end
+            end)
+        Switch("gpsQuestNext", L["GPS_QUEST_NEXT"], L["GPS_QUEST_NEXT_TT"], function() end)
         Check("autoFly", L["GPS_AUTO_FLY"], L["GPS_AUTO_FLY_TT"],
             function() local d = DB() return d ~= nil and d.gpsAutoFly == true end,
             function(on)
@@ -7913,6 +7934,10 @@ do
         Place("avoid_danger")
         Place("click")
         for _, key in ipairs({ "gpsDangerWarn", "gpsHearthTip", "gpsZoneSteps", "arriveAnyFloor", "autoFly" }) do Place(key) end
+
+        Section(QUESTS_LABEL or "Quests")
+        Place("gpsFollowQuest")
+        Place("gpsQuestNext")
 
         Section(L["GPS_SEC_LINE"])
         for _, key in ipairs({ "line", "miniLine", "miniDot" }) do Place(key) end

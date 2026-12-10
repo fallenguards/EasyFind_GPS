@@ -9,6 +9,7 @@ ignore = {
 
 -- Globals this addon sets
 globals = {
+    "EasyFindGPS_FocusedQuest",
     "EasyFind",
     "EasyFindDB",
     "EasyNotesDB",
@@ -33,7 +34,7 @@ globals = {
 
 -- WoW API globals (read-only)
 read_globals = {
-    "GetNumQuestLogEntries", "GetQuestIndexForWatch", "GetQuestLogTitle", "QUEST_LOG",
+    "GetNumQuestLogEntries", "GetQuestIndexForWatch", "GetQuestLogTitle", "QUEST_LOG", "GetNumQuestWatches", "UIErrorsFrame",
     "QuestMapFrame_OpenToQuestDetails", "QUESTS_LABEL", "GetQuestUiMapID", "IsLoggedIn", "GetZoneText",
     "ObjectiveTrackerFrame", "QuestMapFrame", "QuestLogFrame",
     -- WoW Lua extensions

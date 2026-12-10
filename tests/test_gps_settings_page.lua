@@ -76,7 +76,7 @@ local tests = {}
 
 function tests.thePage_isInSections()
     local _, sections = Count(Build())
-    H.assertEq(table.concat(sections, ","), "GPS_SEC_ROUTES,GPS_SEC_LINE,GPS_LINE_COLORS,GPS_SEC_ARROW,GPS_SEC_WINDOW")
+    H.assertEq(table.concat(sections, ","), "GPS_SEC_ROUTES,Quests,GPS_SEC_LINE,GPS_LINE_COLORS,GPS_SEC_ARROW,GPS_SEC_WINDOW")
 end
 
 function tests.everySetting_isOnThePageOnce()

@@ -1,3 +1,4 @@
 <Bindings>
     <Binding name="CLICK EasyFindGPSTarget:LeftButton" header="EASYFIND_GPS" category="ADDONS"/>
+    <Binding name="EASYFIND_GPS_FOCUSED_QUEST" category="ADDONS">EasyFindGPS_FocusedQuest()</Binding>
 </Bindings>
