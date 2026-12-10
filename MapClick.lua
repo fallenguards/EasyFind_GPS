@@ -199,22 +199,43 @@ function MapClick.Install()
     end)
 end
 
--- "/gps 45.2 60.1" and a name after it, if any: the numbers as the map
--- shows them, a comma for the point too. nil for anything else.
+-- "/gps 45.2 60.1", TomTom's way too ("/way Stranglethorn Vale 34.4 30.3
+-- Weed Whacked", "/way #1434 34.4 30.3"): a zone or map before the numbers,
+-- a name after them; the numbers as the map shows them, a comma for the
+-- point too. x, y, name, zone; nil for anything else.
 function MapClick.Coords(text)
-    local x, y, name = text:match("^%s*(%d+[%.,]?%d*)[%s,]+(%d+[%.,]?%d*)%s*(.-)%s*$")
+    local zone, x, y, name = "", text:match("^%s*(%d+[%.,]?%d*)[%s,]+(%d+[%.,]?%d*)%s*(.-)%s*$")
+    if not x then zone, x, y, name = text:match("^%s*(.-)%s+(%d+[%.,]?%d*)[%s,]+(%d+[%.,]?%d*)%s*(.-)%s*$") end
     x, y = x and tonumber((x:gsub(",", "."))), y and tonumber((y:gsub(",", ".")))
     if not (x and y and x <= 100 and y <= 100) then return nil end
-    return x / 100, y / 100, name ~= "" and name or nil
+    return x / 100, y / 100, name ~= "" and name or nil, zone ~= "" and zone or nil
 end
 
--- On the map the world map shows while it is open, else the player's zone.
-SLASH_EASYFINDGPS1, SLASH_EASYFINDGPS2 = "/gps", "/efgps"
-SlashCmdList.EASYFINDGPS = function(text)
-    local x, y, name = MapClick.Coords(text or "")
+-- A zone named as the game names it (any case), or "#1434": its map. The
+-- names are read once, on the first zone asked for.
+function MapClick.ZoneMap(zone)
+    local id = tonumber(zone:match("^#(%d+)$"))
+    if id then return C_Map.GetMapInfo(id) and id or nil end
+    if not MapClick.zones then
+        MapClick.zones = {}
+        local zoneType = Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3
+        for mapID = 1, 3000 do
+            local info = C_Map.GetMapInfo(mapID)
+            local key = info and info.name and info.name:lower()
+            if key and (not MapClick.zones[key] or info.mapType == zoneType) then MapClick.zones[key] = mapID end
+        end
+    end
+    return MapClick.zones[zone:lower()]
+end
+
+-- On the zone named, else the map the world map shows while it is open,
+-- else the player's zone.
+function MapClick.Slash(text)
+    local x, y, name, zone = MapClick.Coords(text or "")
     local map = WorldMapFrame
     local open = map ~= nil and map:IsShown()
-    local mapID = x and (open and map:GetMapID() or C_Map.GetBestMapForUnit("player"))
+    local mapID = zone and MapClick.ZoneMap(zone)
+    if x and not zone then mapID = open and map:GetMapID() or C_Map.GetBestMapForUnit("player") end
     if not mapID then
         EasyFind:Print(L["GPS_SLASH_USAGE"])
         return
@@ -222,11 +243,29 @@ SlashCmdList.EASYFINDGPS = function(text)
     GPS:NavigateTo({ name = name or MapClick.PointName(mapID, x, y), mapID = mapID, x = x, y = y }, { popout = not open })
 end
 
+SLASH_EASYFINDGPS1, SLASH_EASYFINDGPS2 = "/gps", "/efgps"
+SlashCmdList.EASYFINDGPS = MapClick.Slash
+
+-- /way too, while no other addon has it (TomTom keeps its own): asked at
+-- login, once every addon has had its turn.
+function MapClick.ClaimWay()
+    for key in pairs(SlashCmdList) do
+        for i = 1, 9 do
+            local word = _G["SLASH_" .. key .. i]
+            if type(word) == "string" and word:lower() == "/way" then return false end
+        end
+    end
+    SLASH_EASYFINDGPSWAY1 = "/way"
+    SlashCmdList.EASYFINDGPSWAY = MapClick.Slash
+    return true
+end
+
 -- The world map may load after us: at login or when it arrives.
 local loader = CreateFrame("Frame")
 loader:RegisterEvent("PLAYER_LOGIN")
 loader:RegisterEvent("ADDON_LOADED")
 loader:SetScript("OnEvent", function(self, event, name)
+    if event == "PLAYER_LOGIN" then MapClick.ClaimWay() end
     if event == "ADDON_LOADED" and name ~= "Blizzard_WorldMap" then return end
     MapClick.Install()
     if MapClick.installed then self:UnregisterAllEvents() end
