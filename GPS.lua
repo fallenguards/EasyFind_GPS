@@ -61,6 +61,13 @@ local GetAtlasInfo = C_Texture.GetAtlasInfo
 -- Arrival rings: a step's spot; the last step to a creature or other spot
 -- (beside it); a crossing's far spot, where it drops you, give or take.
 local ARRIVE = { yards = 40, spot = 8, cross = 300 }
+-- How close to the route's last spot counts as arrived: the player's
+-- setting (5 to 50 yd), else the spot ring.
+function GPS.ArriveYards()
+    local db = EasyFind.db
+    local yards = db and tonumber(db.gpsArriveYards)
+    return yards and math.max(5, math.min(50, yards)) or ARRIVE.spot
+end
 local LEFT_DOCK_YARDS = 400   -- a zeppelin's step, this far from its dock unridden: off the route
 -- A lift: its near door's reach, and the far door's for one stepped off.
 local LIFT_YARDS, LIFT_OFF = 15, 3
@@ -1918,7 +1925,7 @@ local function Tick()
         local dest = route.dest
         local spot = not crossing and not route.steps[(route.active or 1) + 1] and dest and not dest.zone
            and (dest.door or not INSTANCE_CATEGORIES[dest.category])
-        if spot then radius = ARRIVE.spot end
+        if spot then radius = GPS.ArriveYards() end
         local dx, dy = px - sx, py - sy
         if (dx * dx + dy * dy) > radius * radius then return end
         if step.door and not GPS.ThroughDoor(route, ci, px, py) then return end
@@ -7834,6 +7841,13 @@ do
                 local d = DB()
                 if d then d.gpsAutoClose = on or nil end
             end)
+        Add("arriveYards", L["GPS_ARRIVE_DISTANCE"], nil, { kind = "slider", tooltip = L["GPS_ARRIVE_DISTANCE_TT"],
+            min = 5, max = 50, step = 1,
+            get = function() return GPS.ArriveYards and GPS.ArriveYards() or 8 end,
+            set = function(v)
+                local d = DB()
+                if d then d.gpsArriveYards = v end
+            end })
         Choice("gpsFollowQuest", L["GPS_FOLLOW_QUEST"], L["GPS_FOLLOW_QUEST_TT"], {
                 { label = _G["OFF"] or "Off", value = "off" }, { label = L["GPS_FOLLOW_IDLE"], value = "idle" },
                 { label = L["GPS_FOLLOW_ALWAYS"], value = "always" },
@@ -7933,6 +7947,7 @@ do
         Ticks(L["GPS_AVOID"], avoid, L["GPS_AVOID_TT"])
         Place("avoid_danger")
         Place("click")
+        Place("arriveYards")
         for _, key in ipairs({ "gpsDangerWarn", "gpsHearthTip", "gpsZoneSteps", "arriveAnyFloor", "autoFly" }) do Place(key) end
 
         Section(QUESTS_LABEL or "Quests")
