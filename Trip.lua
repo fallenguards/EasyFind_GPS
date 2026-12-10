@@ -1086,3 +1086,45 @@ function Trip.Fold(frame, folded)
     -- Folded, the title row wears the GPS glyph in the fields' place.
     if frame.glyphTex then frame.glyphTex:SetShown(folded) end
 end
+
+-- ==== Add > Route on a result's right-click ==================================
+
+-- Any row with a place joins the trip from the search bar's menu: the last
+-- stop (the entry itself), or on the way before the end; with no route
+-- running it starts one. Gathering quest givers no longer means retyping
+-- each name in Add destination (2026-12-10).
+function Trip.RowStop(row)
+    local GPS = ns.GPS
+    local d = GPS and GPS.LeadsTo and GPS.LeadsTo(row)
+    if d and d.placeOf and ns.MapSearch and ns.MapSearch.ResolvePlace then ns.MapSearch.ResolvePlace(d) end
+    local mapID = d and (d.zoneMapID or d.mapID)
+    if not (mapID and d.x and d.y) then return nil end
+    return { name = d.name or row.name, mapID = mapID, x = d.x, y = d.y, icon = d.icon or row.icon,
+             questID = d.questID or row.questID }
+end
+
+function Trip.AddRow(row, onTheWay)
+    local GPS = ns.GPS
+    local dest = Trip.RowStop(row)
+    if not (GPS and dest) then return end
+    local route = GPS.CurrentRoute and GPS.CurrentRoute()
+    if not (route and route.dest and not route.arrived) then
+        GPS:NavigateTo(row, { popout = true })
+    elseif onTheWay then
+        Trip.Insert(dest)
+    else
+        Trip.Add(dest)
+    end
+end
+
+-- The flyout under it while a route runs: nil without one (the entry
+-- itself starts it).
+function Trip.AddRows(row)
+    local GPS = ns.GPS
+    local route = GPS and GPS.CurrentRoute and GPS.CurrentRoute()
+    if not (route and route.dest and not route.arrived) then return nil end
+    return {
+        { kind = "action", label = L["GPS_ADD_LAST_STOP"], onClick = function() Trip.AddRow(row, false) end },
+        { kind = "action", label = L["GPS_ADD_ON_THE_WAY"], onClick = function() Trip.AddRow(row, true) end },
+    }
+end

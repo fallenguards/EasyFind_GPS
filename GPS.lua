@@ -8049,6 +8049,13 @@ EasyFind.API.RegisterExtension({
     end,
     settings = OptionsPage.Build, settingsRows = OptionsPage.Rows,
 })
+-- Add > Route on a result's right-click (the work is Trip.lua's).
+EasyFind.API.RegisterAddTarget({
+    key = "gpsRoute", extension = "gps", label = L["GPS_ADD_ROUTE"], fullLabel = L["GPS_ADD_TO_ROUTE"],
+    applies = function(row) return GPS:CanNavigate(row) end,
+    onClick = function(row) ns.GPSTrip.AddRow(row, false) end,
+    rows = function(row) return ns.GPSTrip.AddRows(row) end,
+})
 -- What other extensions ask of it. dest: { name, mapID, x, y } (map
 -- coordinates 0..1). Events: routeStarted(dest), arrived(dest), routeCleared.
 EasyFind.API.RegisterAction("gps", "navigate", function(dest, opts) return GPS:NavigateTo(dest, opts) end)
