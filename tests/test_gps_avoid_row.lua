@@ -1,7 +1,9 @@
 -- The ways a route may leave out as a row of wells atop the map's GPS page
 -- and in the pop-out's strip (AvoidRow.lua, 2026-12-10: "it's pretty
 -- cumbersome to get to these"): lit while used, slashed while avoided, a
--- click flips it; the danger well steps through its levels.
+-- click flips it; the danger well steps through its levels. The page keeps
+-- the map tab's cog for its own menu and its scroll bar starts under it
+-- (2026-12-11).
 local H = require("Harness")
 
 local function Read(rel)
@@ -207,6 +209,14 @@ function tests.theRow_isOnThePageAndInTheWindowsStrip()
     H.assertEq(head:byte(3), 2, "an uncompressed picture")
     H.assertEq(head:byte(13) + head:byte(14) * 256, 64)
     H.assertEq(head:byte(17), 32, "with its alpha")
+end
+
+function tests.thePage_keepsTheTabsCog_itsBarUnderIt()
+    local gps = Read("GPS.lua")
+    H.assertTrue(gps:find('ns.ShowTogglePopup("EasyFindGPSPageCog", anchor, GPS.MenuRows(frame), {})', 1, true) ~= nil,
+        "the cog opens the page's own menu")
+    H.assertTrue(gps:find('bar:SetPoint("TOPLEFT", panel, "TOPRIGHT", panel.barGap or 8, 2 - (ns.MapTab.PAGE_STRIP or 0))', 1, true) ~= nil,
+        "as long as the map search's own bar")
 end
 
 local pass, fail, failures = H.runSuite("GPSAvoidRow", tests)

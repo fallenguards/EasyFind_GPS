@@ -4538,8 +4538,9 @@ local function BuildPage(frame)
     local panel = frame:GetParent()
     local bar = CreateFrame("EventFrame", nil, frame, "MinimalScrollBar")
     bar:SetFrameStrata("HIGH")
-    -- Shown while the page is, as the map search's own bar is.
-    bar:SetPoint("TOPLEFT", panel, "TOPRIGHT", panel.barGap or 8, 2)
+    -- Shown while the page is, as the map search's own bar is, and as
+    -- long: under the tab's cog, which this page keeps for its own menu.
+    bar:SetPoint("TOPLEFT", panel, "TOPRIGHT", panel.barGap or 8, 2 - (ns.MapTab.PAGE_STRIP or 0))
     bar:SetPoint("BOTTOMLEFT", panel, "BOTTOMRIGHT", panel.barGap or 8, -4)
     if bar.RegisterCallback and bar.Event and bar.Event.OnScroll then
         bar:RegisterCallback(bar.Event.OnScroll, function(_, pct)
@@ -4602,6 +4603,13 @@ if ns.MapTab and ns.MapTab.RegisterPage then
         end,
         build = BuildPage,
         onShow = function(frame) frame:Render() end,
+        -- The tab's cog on this page: the page's menu, as its right-click.
+        cog = function(anchor)
+            local frame = ns.MapTab:GetPageFrame("gps")
+            if frame and ns.ShowTogglePopup then
+                ns.ShowTogglePopup("EasyFindGPSPageCog", anchor, GPS.MenuRows(frame), {})
+            end
+        end,
     })
 end
 
