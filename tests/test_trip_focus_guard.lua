@@ -16,5 +16,26 @@ function tests.focusLost_refusesTheClientsFocusAgain()
         ~= nil, "a click still lifts it")
 end
 
+-- Focus we give a field ourselves lifts the refusal first. A recent
+-- search's click did not: its focus was refused, and the results closed
+-- and the text went the moment the pointer left them (2026-12-11).
+function tests.ourOwnFocus_liftsTheRefusalFirst()
+    for _, file in ipairs({ "GPS.lua", "Trip.lua" }) do
+        local f = assert(io.open(H.Path(file), "rb"))
+        local src = f:read("*a"):gsub("\r\n", "\n")
+        f:close()
+        local before, n = "", 0
+        for line in src:gmatch("[^\n]+") do
+            if line:find(":SetFocus()", 1, true) then
+                n = n + 1
+                H.assertTrue(before:find("_blockAutoFocus = nil", 1, true) ~= nil,
+                    file .. ": the refusal is lifted on the line before " .. line:match("^%s*(.-)%s*$"))
+            end
+            before = line
+        end
+        H.assertTrue(n > 0, file .. " focuses a field somewhere")
+    end
+end
+
 local pass, fail, failures = H.runSuite("TripFocusGuard", tests)
 return { pass = pass, fail = fail, failures = failures }

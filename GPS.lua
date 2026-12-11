@@ -3805,6 +3805,8 @@ local function BuildSearch(frame, glyph, padRight, bodyPad)
                 local ed = frame.hitsFor
                 local field = ed and ed.editing and ed.editing.box
                 if field then
+                    -- Ours, not a stray focus: the field's refusal lifted first.
+                    field._blockAutoFocus = nil
                     field:SetFocus()
                     field:SetText(row.data.query)
                     ed:Typed(ed.editing, row.data.query)
