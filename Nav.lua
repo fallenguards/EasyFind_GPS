@@ -2170,6 +2170,23 @@ local function NearFloor(w, t, g, x, y, r)
     return best
 end
 
+-- Whether each bend on a road between vertices i and k of pts lies within
+-- reach yards of the straight line from i to k.
+local function BesideRoad(pts, onRoad, i, k, reach)
+    local ax, ay = pts[2 * i - 1], pts[2 * i]
+    local dx, dy = pts[2 * k - 1] - ax, pts[2 * k] - ay
+    local len2 = dx * dx + dy * dy
+    for s = i + 1, k - 1 do
+        if onRoad[s] then
+            local px, py = pts[2 * s - 1] - ax, pts[2 * s] - ay
+            local u = len2 > 0 and mmax(0, mmin(1, (px * dx + py * dy) / len2)) or 0
+            local ex, ey = px - u * dx, py - u * dy
+            if ex * ex + ey * ey > reach * reach then return false end
+        end
+    end
+    return true
+end
+
 -- Floor path inside tile t from a to b, pulled straight: world points
 -- appended to out (their tile and floor to ft, fg, by vertex), and each
 -- drop above the safe height it takes onto jumps ({ v = the vertex it
@@ -2199,10 +2216,24 @@ local function TilePath(w, t, a, b, out, jumps, ft, fg)
         end
     end
     emit(cells[1])
+    -- Keeping to roads: a road's cell goes only while the line pulled past
+    -- it stays beside it (a road's bow was cut straight over the grass,
+    -- the way priced along the road, 2026-12-11).
+    local pts, onRoad, beside
+    if roadsOnly then
+        pts, onRoad, beside = {}, {}, w.cell * 1.5
+        for c = 1, #cells do
+            pts[2 * c - 1], pts[2 * c] = FloorXY(w, t, cells[c])
+            onRoad[c] = sbyte(t.fb, cells[c]) % 4 >= 2
+        end
+    end
     local bends = 0
     while i < #cells do
         local j = i + 1
-        while j < #cells and Clear(w, t, cells[i], cells[j + 1]) do j = j + 1 end
+        while j < #cells and (not onRoad or BesideRoad(pts, onRoad, i, j + 1, beside))
+            and Clear(w, t, cells[i], cells[j + 1]) do
+            j = j + 1
+        end
         emit(cells[j], j)
         i = j
         bends = bends + 1
@@ -2287,12 +2318,21 @@ function Nav.Path(ci, ax, ay, bx, by, opts)
     -- a stub out and back that turned the arrow round (/efd arrowflip,
     -- 2026-12-09: five flips standing outside Booty Bay's tunnel).
     ft[1], fg[1] = Tile(w, keyA), ga
+    -- Keeping to roads: a bend on a road goes only while the pulled line
+    -- stays beside it (a road's bow was cut straight over the grass, the
+    -- way priced along the road, 2026-12-11).
+    local onRoad, beside
+    if roadsOnly then
+        onRoad, beside = {}, w.cell * 1.5
+        for v = 1, n do onRoad[v] = ft[v] ~= nil and sbyte(ft[v].fb, fg[v]) % 4 >= 2 end
+    end
     local keep, checks = {}, 0
     local i = 1
     while i <= n do
         keep[#keep + 1] = i
         local j = i + 1
-        while j < n and not landing[j] and ft[i] and ft[j + 1] and Sees(w, ft[i], fg[i], ft[j + 1], fg[j + 1]) do
+        while j < n and not landing[j] and ft[i] and ft[j + 1] and (not onRoad or BesideRoad(out, onRoad, i, j + 1, beside))
+            and Sees(w, ft[i], fg[i], ft[j + 1], fg[j + 1]) do
             j = j + 1
             checks = checks + 1
             if checks % 8 == 0 then Pause() end
@@ -2318,7 +2358,7 @@ function Nav.Path(ci, ax, ay, bx, by, opts)
     local cell, cands = w.cell, {}
     for v = 3, #keep - 1 do
         local t0, t1, t2 = vt[v - 1], vt[v], vt[v + 1]
-        if t0 and t1 and t2 and (t0 ~= t1 or t1 ~= t2) and not landing[keep[v]] then
+        if t0 and t1 and t2 and (t0 ~= t1 or t1 ~= t2) and not landing[keep[v]] and not (onRoad and onRoad[keep[v]]) then
             local qx, qy, rx, ry = out[2 * v - 3], out[2 * v - 2], out[2 * v + 1], out[2 * v + 2]
             local cx, cy = out[2 * v - 1], out[2 * v]
             local now = msqrt((qx - cx) ^ 2 + (qy - cy) ^ 2) + msqrt((rx - cx) ^ 2 + (ry - cy) ^ 2) - cell

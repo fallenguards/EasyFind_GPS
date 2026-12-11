@@ -223,6 +223,54 @@ function tests.roads_weighOffRoadGround()
     H.assertTrue(math.abs(Nav.Walk(0, GOLDSHIRE[1], GOLDSHIRE[2], EAST[1], EAST[2]) - cost) < 0.01, "and back")
 end
 
+-- Whether a road cell lies within two cells of (x, y).
+local function BesideRoad(Nav, x, y)
+    local w = Nav._worlds[0]
+    for dx = -2, 2 do
+        for dy = -2, 2 do
+            local px, py = x + dx * w.cell, y + dy * w.cell
+            local key, sx, sy = Nav.TileOf(px, py)
+            local t = w.tiles[key]
+            local cc = math.floor((px - sx) / w.cell) * w.N + math.floor((py - sy) / w.cell)
+            local hi, lo, hi2, lo2 = 0, 0, 0, 0
+            if t then hi, lo, hi2, lo2 = t.cf:byte(2 * cc + 1, 2 * cc + 4) end
+            local first = hi * 256 + lo
+            if t and hi2 * 256 + lo2 > first and math.floor(t.fb:byte(first) / 2) % 2 == 1 then return true end
+        end
+    end
+    return false
+end
+
+-- The share of a drawn walk, sampled every 4 yards, that lies beside a road.
+local function RoadShare(Nav, pts)
+    local on, n = 0, 0
+    for v = 3, #pts - 1, 2 do
+        local ax, ay, bx, by = pts[v - 2], pts[v - 1], pts[v], pts[v + 1]
+        local len = math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
+        for d = 0, len, 4 do
+            local k = len > 0 and d / len or 0
+            n = n + 1
+            if BesideRoad(Nav, ax + (bx - ax) * k, ay + (by - ay) * k) then on = on + 1 end
+        end
+    end
+    return on / n
+end
+
+-- Kept to roads, the walk is drawn along the road it was priced by: the
+-- road north out of Goldshire bows east, open grass inside the bow. The
+-- line pulled straight left the road there (Riverglades, 2026-12-11: "
+-- shouldnt this be following the ... path? bc it's set to follow roads").
+function tests.roads_theDrawnWalkKeepsToTheRoadsBow()
+    local Nav = fresh()
+    local north = { -9162, -97 }
+    local straight = Nav.Path(0, GOLDSHIRE[1], GOLDSHIRE[2], north[1], north[2])
+    H.assertTrue(RoadShare(Nav, straight) < 0.5, "off the roads the walk cuts across the grass")
+    Nav.SetRoads(true)
+    local share = RoadShare(Nav, Nav.Path(0, GOLDSHIRE[1], GOLDSHIRE[2], north[1], north[2]))
+    Nav.SetRoads(false)
+    H.assertTrue(share > 0.95, "kept to roads it stays beside the road: " .. share)
+end
+
 -- A tile without road cells ships no road table (roads_slim.py): kept to
 -- roads, its costs are its plain ones at the strict weight, the times the
 -- same.
