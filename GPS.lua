@@ -7897,11 +7897,13 @@ do
         Choice("gpsFollowQuest", L["GPS_FOLLOW_QUEST"], L["GPS_FOLLOW_QUEST_TT"], {
                 { label = _G["OFF"] or "Off", value = "off" }, { label = L["GPS_FOLLOW_IDLE"], value = "idle" },
                 { label = L["GPS_FOLLOW_ALWAYS"], value = "always" },
-            }, "idle",
-            function() return GPS.FollowMode and GPS.FollowMode() or "idle" end,
+            }, "off",
+            function() return GPS.FollowMode and GPS.FollowMode() or "off" end,
             function(v)
                 local d = DB()
-                if d then d.gpsFollowQuest = (v ~= "idle") and v or nil end
+                if d then d.gpsFollowQuest = (v ~= "off") and v or nil end
+                -- Always: the quest followed gets its directions now, not at the log's next news.
+                if GPS.Follow and GPS.Follow.Later then GPS.Follow.Later() end
             end)
         Switch("gpsQuestNext", L["GPS_QUEST_NEXT"], L["GPS_QUEST_NEXT_TT"], function() end)
         Switch("gpsBoatAlert", L["GPS_BOAT_ALERT"], L["GPS_BOAT_ALERT_TT"], function() end)
