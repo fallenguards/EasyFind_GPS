@@ -1858,7 +1858,9 @@ function Nav.OpenWater(ci, x, y)
     local key, sx, sy = TileOf(x, y)
     local t = Tile(w, key)
     if not t then return false end
-    local cc = mfloor((x - sx) / w.cell) * w.N + mfloor((y - sy) / w.cell)
+    -- On a tile's far edge: its last cell.
+    local last = w.N - 1
+    local cc = mmin(last, mfloor((x - sx) / w.cell)) * w.N + mmin(last, mfloor((y - sy) / w.cell))
     local first, past = U16(t.cf, cc + 1), U16(t.cf, cc + 2)
     if past <= first then return false end
     for g = first, past - 1 do

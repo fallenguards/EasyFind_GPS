@@ -327,6 +327,16 @@ function tests.openWater_onlyWhereTheCellIsWater()
     H.assertEq(Nav.OpenWater(1, -9365.4, 515.3), false, "a continent without data")
 end
 
+-- A point on a tile's far edge is its last cell's: read one cell past the
+-- tile, it found no floors and threw (a walk read for its swims, 2026-12-11).
+function tests.openWater_onATilesFarEdge_readsItsLastCell()
+    local Nav = fresh()
+    local TILE = 1600 / 3
+    local x = 32 * TILE - 49 * TILE
+    H.assertEq(Nav.TileOf(x, 64) % 64, 49, "the edge falls to the tile it closes")
+    H.assertEq(Nav.OpenWater(0, x, 64), false, "ground at the tile's last row")
+end
+
 -- A cell with ground and the water's surface: a point stands on the ground.
 function tests.locate_takesTheGroundOverTheWater()
     local Nav = fresh()
