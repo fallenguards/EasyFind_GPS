@@ -2351,9 +2351,10 @@ local function WalkPieces(step, from, data, env, first)
         end
     end
     -- The continent reads a zone's edge as its neighbour's (the Great
-    -- Lift's foot as The Barrens): a first stretch leading straight into
-    -- the zone the player stands in never left it.
+    -- Lift's foot as The Barrens): a first stretch leading straight into the
+    -- zone the player stands in, or the one a crossing lands in, never left it.
     local own = first and env.startZone
+    if not first then own = from and from.m end
     if own and runs[2] and runs[1].map ~= own and runs[2].map == own then
         table.remove(runs, 1)
         runs[1].at, runs[1].x, runs[1].y = 0, fx, fy

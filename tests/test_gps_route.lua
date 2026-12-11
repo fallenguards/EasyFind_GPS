@@ -1513,6 +1513,25 @@ function tests.walk_aZoneWalkedThroughBetweenTwoStretchesOfAnother_keepsItsStep(
     H.assertEq(out[3].arrive, target)
 end
 
+-- The walk as the step after a lift that lands in Bravo, which the
+-- continent reads as Alpha for the first 550 yd ("Take the elevator to
+-- Thousand Needles", then "Walk through The Barrens to Thousand Needles",
+-- 2026-12-11).
+function tests.walk_afterACrossing_setsOutInTheZoneItLandsIn()
+    local _, ns, Route = fresh()
+    withNav(ns, junction)
+    local steps, start = walk(Route)
+    local lift = { kind = "elevator", text = "Lift", arrive = { ci = 1, wx = start.wx, wy = start.wy, m = 11 } }
+    local out = Route.SplitWalks({ lift, steps[1] }, { ci = 1, wx = -500, wy = -50 }, data(), { zoneAt = zoneAt })
+    H.assertEq(#out, 3, "the lift, Bravo, Charlie: " .. #out)
+    H.assertEq(out[2].walkZone, 11, "the stretch read as Alpha is Bravo's: the lift lands there")
+    H.assertEq(out[2].enter, 12)
+    steps = walk(Route)
+    lift.arrive.m = 10
+    H.assertEq(#Route.SplitWalks({ lift, steps[1] }, { ci = 1, wx = -500, wy = -50 }, data(), { zoneAt = zoneAt }), 4,
+        "landing in the zone the continent reads: cut as ever")
+end
+
 function tests.walk_toAZoneEndsOnEnteringIt()
     local _, ns, Route = fresh()
     withNav(ns, junction)
