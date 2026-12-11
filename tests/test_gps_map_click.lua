@@ -33,6 +33,7 @@ local function Load(classic)
     env.EasyFind.Print = function(_, text) said[#said + 1] = text end
     ns.Utils.RegisterEventIfValid = function(f, event) f:RegisterEvent(event) return true end
     ns.Utils.SafeAfter = function(_, fn) fn() end
+    ns.Utils.Unsliced = function(fn, ...) return fn(...) end
     local alt = false
     env.IsAltKeyDown = function() return alt end
     env.C_QuestLog = { GetTitleForQuestID = function(id) return "Quest " .. id end }
@@ -97,7 +98,7 @@ local function Load(classic)
     return {
         went = went, map = map, tip = tip, foci = foci, scripts = scripts, turned = turned,
         menus = menus, stops = stops,
-        opts = wentOpts, said = said, playerMap = playerMap,
+        opts = wentOpts, said = said, playerMap = playerMap, api = env.EasyFind.API,
         slash = function(text) env.SlashCmdList.EASYFINDGPS(text) end,
         alt = function(v) alt = v end,
         route = function(v) routeOn = v end,
@@ -188,6 +189,55 @@ function tests.thePinUnderTheCursor_givesItsSpotAndName()
     t.press()
     H.assertEq(t.went[1].name, "Flight Master")
     H.assertEq(t.went[1].y, 0.4)
+end
+
+-- An icon another addon keeps inside a pin of the map's takes the mouse
+-- itself, so a quest's icon read as bare map: "Eastern Kingdoms 54.5,
+-- 57.9" and no quest (2026-12-11). Our extension for that addon reads it.
+function tests.altClickOnAnIconInAPin_routesToWhatOurExtensionReads()
+    local t = Load()
+    t.scripts.OnShow(t.map)
+    local function Open() return false end
+    local pin = { owningMap = t.map, GetPosition = function() return 0.5, 0.4 end, IsForbidden = Open }
+    local icon = { GetParent = function() return pin end, IsForbidden = Open }
+    t.foci[1] = icon
+    t.alt(true)
+    t.press()
+    H.assertEq(t.went[1].name, "Map 84 25.0, 75.0", "no extension reads it: the spot")
+    local asked, answer
+    t.api.RegisterAction("questie", "mapIcon", function(frame)
+        asked = frame
+        return answer
+    end)
+    answer = { name = "Cave Mushrooms: objective", mapID = 1413, x = 0.4, y = 0.6, questID = 77, npcName = "Kolkar" }
+    t.press()
+    H.assertEq(asked, icon, "asked about the icon under the cursor")
+    H.assertEq(t.went[2], answer, "the extension's destination whole: its quest, its creature")
+    H.assertEq(t.went[2].name, "Cave Mushrooms: objective")
+    answer = { mapID = 1413, x = 0.4, y = 0.6 }
+    t.press()
+    H.assertEq(t.went[3].name, "Map 1413 40.0, 60.0", "a nameless one: its own spot's numbers")
+    answer = nil
+    t.press()
+    H.assertEq(t.went[4].name, "Map 84 25.0, 75.0", "one it does not know: the spot")
+    -- Only an icon in a pin of this map is handed over.
+    asked = nil
+    t.foci[1] = { IsForbidden = Open, GetParent = function()
+        return { owningMap = {}, GetPosition = pin.GetPosition, IsForbidden = Open }
+    end }
+    t.press()
+    H.assertEq(asked, nil)
+    -- A frame the client forbids is never touched.
+    t.foci[1] = { IsForbidden = function() return true end, GetParent = function() error("touched") end }
+    t.press()
+    H.assertEq(asked, nil)
+    -- A right-click on one stays the map's zoom out.
+    t.foci[1] = icon
+    answer = { name = "Cave Mushrooms: objective", mapID = 1413, x = 0.4, y = 0.6 }
+    t.alt(false)
+    t.press("RightButton")
+    H.assertEq(#t.menus, 0, "no menu of ours")
+    H.assertFalse(t.claim().fn(t.map, "RightButton"), "and the click is not claimed")
 end
 
 function tests.plainAndRightClicks_stayTheGames()

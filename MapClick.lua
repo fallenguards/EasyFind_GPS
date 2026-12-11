@@ -1,7 +1,8 @@
 -- Alt-click for directions: a spot on the world map, a pin on it (the
--- game's own waypoint pin says so in its tooltip) or a quest's objective
--- area, or a map pin linked in chat; a right-click on a pin or a quest's
--- objective area opens its menu with the directions. Read from the mouse
+-- game's own waypoint pin says so in its tooltip), a quest's objective
+-- area or an icon an extension of ours can read (IconTarget), or a map pin
+-- linked in chat; a right-click on a pin or a quest's objective area opens
+-- its menu with the directions. Read from the mouse
 -- events, never inside the client's click: a hook there would run the rest
 -- of the pin's click in our name. Where the map calls handlers securely,
 -- an Alt-click is claimed so the pin's own click (a quest's tracking) and
@@ -65,6 +66,26 @@ local function TargetUnder(map, areas)
     end
 end
 
+-- An icon another addon keeps inside a pin of the map's (its library's
+-- pin holds the spot, the icon takes the mouse): what our extension for
+-- that addon makes of it, a quest's icon as that quest. Alt-click only: a
+-- right-click on one stays the map's zoom out.
+local function IconTarget(map)
+    local API = EasyFind.API
+    if not (API and API.HasAction and API.HasAction("questie", "mapIcon")) then return nil end
+    local foci = GetMouseFoci and GetMouseFoci() or { GetMouseFocus and GetMouseFocus() }
+    for _, f in ipairs(foci) do
+        local pin = type(f) == "table" and not f:IsForbidden() and f:GetParent()
+        if pin and not pin:IsForbidden() and pin.owningMap == map and pin.GetPosition then
+            local dest = API.CallAction("questie", "mapIcon", f)
+            if type(dest) == "table" and dest.mapID and dest.x and dest.y then
+                dest.name = dest.name or MapClick.PointName(dest.mapID, dest.x, dest.y)
+                return { mapID = map:GetMapID(), dest = dest }
+            end
+        end
+    end
+end
+
 -- Where the map calls each click handler in a secure call of its own
 -- (MapCanvasSecureUtil), a right-click on a target is claimed and the
 -- map's zoom out skipped; elsewhere the handler would run the rest of
@@ -124,8 +145,8 @@ watch:SetScript("OnEvent", function(_, event, button)
             pressedPin = TargetUnder(map, claims)
             return
         end
-        -- A pin or a quest's objective area, else the spot.
-        pressed = TargetUnder(map, claims)
+        -- An extension's icon, a pin or a quest's objective area, else the spot.
+        pressed = IconTarget(map) or TargetUnder(map, claims)
         if not pressed then
             local x, y = map:GetNormalizedCursorPosition()
             pressed = { mapID = map:GetMapID(), x = x, y = y }
@@ -139,7 +160,7 @@ watch:SetScript("OnEvent", function(_, event, button)
                 if map:IsShown() and map:GetMapID() ~= p.mapID then ns.MapSearch.TurnMap(p.mapID) end
             end)
         end
-        Go(p.mapID, p.x, p.y, p.name, p.questID)
+        if p.dest then GPS:NavigateTo(p.dest) else Go(p.mapID, p.x, p.y, p.name, p.questID) end
     elseif pressedPin and button == "RightButton" then
         local p = pressedPin
         pressedPin = nil
