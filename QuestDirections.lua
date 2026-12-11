@@ -10,7 +10,10 @@ local L, Utils = ns.L, ns.Utils
 
 local QL = C_QuestLog
 local GetQuestUiMapID = GetQuestUiMapID
-local ICON_TURN_IN, ICON_IN_PROGRESS = 132048, 365195
+-- The game's gossip "?" centered (EasyFind_Questie tools/center_icons.py):
+-- its own file sets it 1.5 px right of the middle.
+local ICON_TURN_IN = "Interface\\AddOns\\EasyFind_GPS\\textures\\quest_turnin"
+local ICON_IN_PROGRESS = "Interface\\AddOns\\EasyFind_GPS\\textures\\quest_incomplete"
 
 -- Where the game puts a quest in the log: its mark on its own map, else
 -- the next waypoint on the way there; nil where it gives none.

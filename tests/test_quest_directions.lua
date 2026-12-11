@@ -282,5 +282,40 @@ function tests.theMapTheClickOpened_closesAgain_oneAlreadyUpStays()
     H.assertEq(map.shown, true, "open before the click: left alone")
 end
 
+-- The game's gossip "?" files set their ink 1.5 px right of the middle,
+-- so it stood off center in every well and row (2026-12-11: "why are our
+-- icons having "?" off center"). Ours are centered copies: the ink box of
+-- each sits within a pixel of the middle, and no quest icon is the game's.
+local function InkBox(path)
+    local f = assert(io.open(H.Path(path), "rb"))
+    local data = f:read("*a")
+    f:close()
+    local w, h = data:byte(13) + data:byte(14) * 256, data:byte(15) + data:byte(16) * 256
+    assert(data:byte(3) == 2 and data:byte(17) == 32, path .. ": an uncompressed 32-bit TGA")
+    local x0, x1, y0, y1 = w, -1, h, -1
+    for y = 0, h - 1 do
+        for x = 0, w - 1 do
+            local a = data:byte(19 + (y * w + x) * 4 + 3)
+            if a > 60 then
+                x0, x1, y0, y1 = math.min(x0, x), math.max(x1, x), math.min(y0, y), math.max(y1, y)
+            end
+        end
+    end
+    return w, h, (x0 + x1 + 1) / 2, (y0 + y1 + 1) / 2
+end
+
+function tests.theQuestIcons_areCentered()
+    for _, name in ipairs({ "quest_turnin", "quest_incomplete" }) do
+        local w, h, cx, cy = InkBox("textures/" .. name .. ".tga")
+        H.assertTrue(math.abs(cx - w / 2) <= 1, name .. ": ink across the middle (" .. cx .. " of " .. w .. ")")
+        H.assertTrue(math.abs(cy - h / 2) <= 1, name .. ": ink down the middle (" .. cy .. " of " .. h .. ")")
+    end
+    local f = assert(io.open(H.Path("QuestDirections.lua"), "rb"))
+    local src = f:read("*a")
+    f:close()
+    H.assertTrue(src:find("132048", 1, true) == nil and src:find("365195", 1, true) == nil,
+        "no quest icon is the game's off-center file")
+end
+
 local pass, fail, failures = H.runSuite("QuestDirections", tests)
 return { pass = pass, fail = fail, failures = failures }
