@@ -1532,6 +1532,84 @@ function tests.walk_afterACrossing_setsOutInTheZoneItLandsIn()
         "landing in the zone the continent reads: cut as ever")
 end
 
+-- Water along the way west, from `from` to `to` yards west of A.
+local function withWater(ns, from, to)
+    ns.GPSNav.OpenWater = function(_, x, y) return x == 0 and y >= from and y < to end
+    ns.L.GPS_STEP_SWIM_TO_FMT, ns.L.GPS_STEP_TO_WATER_FMT = "Swim to %s", "Walk through %s to the water"
+    ns.L.GPS_STEP_SWIM_NOTE_FMT = "%s (swim)"
+end
+
+-- A route swam from Durotar to Dustwallow Marsh under "Walk through
+-- Durotar to The Barrens" and no step said so (2026-12-11).
+function tests.walk_aLongSwim_isAStepFromTheWatersEdgeToTheLanding()
+    local _, ns, Route = fresh()
+    withNav(ns, junction)
+    withWater(ns, 200, 900)
+    local steps, start, target = walk(Route)
+    local out = Route.SplitWalks(steps, start, data(), { zoneAt = zoneAt })
+    H.assertEq(#out, 4, "to the water, the swim, Bravo, Charlie: " .. #out)
+    H.assertEq(out[1].text, "Walk through Alpha to the water")
+    H.assertTrue(math.abs(out[1].arrive.wy - 200) <= 10, "it ends at the water's edge: " .. tostring(out[1].arrive.wy))
+    H.assertNil(out[1].enter, "at the edge, not at a zone's border")
+    H.assertEq(out[2].text, "Swim to Bravo", "named by where it lands, the border crossed in the water no step")
+    H.assertTrue(out[2].swim, "the swim")
+    H.assertTrue(math.abs(out[2].arrive.wy - 900) <= 10, "it ends at the landing: " .. tostring(out[2].arrive.wy))
+    H.assertEq(out[2].arrive.m, 11, "placed on the map of the land there")
+    H.assertNil(out[2].enter, "done at the landing, not where the zone's name changes")
+    H.assertEq(out[3].walkZone, 11)
+    H.assertEq(out[3].enter, 12)
+    H.assertNil(out[3].swim)
+    H.assertEq(out[4].arrive, target)
+    H.assertTrue(math.abs(out[1].sec + out[2].sec + out[3].sec + out[4].sec - 210) < 0.01, "the time is shared out")
+    local way = Route.WalkPath(1, out[1].arrive.wx, out[1].arrive.wy, out[2].arrive.wx, out[2].arrive.wy, true)
+    H.assertTrue(way and math.abs(way.len - 700) <= 20, "the swim's own way is kept: " .. tostring(way and way.len))
+    H.assertEq(#Route.SplitWalks(out, start, data(), { zoneAt = zoneAt }), 4, "split again: as cut")
+end
+
+function tests.walk_aSwimBackToTheZoneItLeft_isASwimAcross()
+    local _, ns, Route = fresh()
+    withNav(ns, junction)
+    withWater(ns, 200, 700)
+    local steps, start = walk(Route)
+    local out = Route.SplitWalks(steps, start, data(), { zoneAt = function() return 10, "Alpha" end })
+    H.assertEq(#out, 3, "to the water, across, the rest: " .. #out)
+    H.assertEq(out[1].text, "Walk through Alpha to the water")
+    H.assertEq(out[2].text, "GPS_STEP_SWIM_ACROSS")
+    H.assertEq(out[3].text, "Travel to Spot", "the last keeps what the step said")
+end
+
+function tests.walk_aShortSwim_isNoStep()
+    local _, ns, Route = fresh()
+    withNav(ns, junction)
+    withWater(ns, 200, 300)
+    local steps, start = walk(Route)
+    H.assertEq(#Route.SplitWalks(steps, start, data(), { zoneAt = function() return 10, "Alpha" end }), 1, "a river crossed")
+end
+
+function tests.walk_swumFromEndToEnd_saysSoOnce()
+    local _, ns, Route = fresh()
+    withNav(ns, junction)
+    withWater(ns, 0, 0)
+    ns.GPSNav.OpenWater = function() return true end
+    local steps, start, target = walk(Route)
+    local out = Route.SplitWalks(steps, start, data(), { zoneAt = function() return 10, "Alpha" end })
+    H.assertEq(#out, 1)
+    H.assertEq(out[1].text, "Travel to Spot (swim)")
+    H.assertEq(out[1].arrive, target)
+    H.assertEq(Route.SplitWalks(out, start, data(), { zoneAt = function() return 10, "Alpha" end })[1].text,
+        "Travel to Spot (swim)", "split again: said once")
+end
+
+function tests.walk_wholeWalks_cutNoSwim()
+    local _, ns, Route = fresh()
+    withNav(ns, junction)
+    withWater(ns, 200, 900)
+    local steps, start = walk(Route)
+    local out = Route.SplitWalks(steps, start, data(), { zoneAt = zoneAt, wholeWalks = true })
+    H.assertEq(#out, 1, "one step a walk, as set")
+    H.assertEq(out[1].text, "Travel to Spot")
+end
+
 function tests.walk_toAZoneEndsOnEnteringIt()
     local _, ns, Route = fresh()
     withNav(ns, junction)

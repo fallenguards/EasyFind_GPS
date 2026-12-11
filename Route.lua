@@ -2228,11 +2228,61 @@ local WALK_SAMPLE = 100    -- yards between zone readings along a walk
 local WALK_MIN_RUN = 150   -- a zone crossed for less than this is no step
 local ROOF_GAP = 200       -- open ground crossed for less between two roofs of a roofed city is a court of it
 local BORDER_DIP = 1000    -- a zone left for less than this and come back to was never left
+-- SWIM: a run's map while the way is swum; STEP: yards between water
+-- readings; GAP: ground crossed for less between two swims is one swim's.
+local SWIMS = { SWIM = "swim", STEP = 10, GAP = 40 }
 
 local function PointWorld(p)
     if not p then return nil end
     if p.wx and p.ci then return p.ci, p.wx, p.wy end
     return WorldPos(p.m, p.x, p.y)
+end
+
+-- The spot `at` yards along a drawn walk.
+function SWIMS.Spot(path, at)
+    local pts, cum = path.pts, path.cum
+    for v = 2, #cum do
+        if at <= cum[v] then
+            local seg = cum[v] - cum[v - 1]
+            local t = seg > 0 and (at - cum[v - 1]) / seg or 0
+            return pts[2 * v - 3] + t * (pts[2 * v - 1] - pts[2 * v - 3]), pts[2 * v - 2] + t * (pts[2 * v] - pts[2 * v - 2])
+        end
+    end
+    return pts[#pts - 1], pts[#pts]
+end
+
+-- A drawn walk's swims, each { from, to } in yards along it and
+-- WALK_MIN_RUN or longer; false with none. Read once a walk.
+function SWIMS.Of(ci, path)
+    if path.swims ~= nil then return path.swims end
+    local Nav = ns.GPSNav
+    local found = {}
+    if Nav and Nav.OpenWater then
+        local pts, cum = path.pts, path.cum
+        local open
+        for v = 2, #cum do
+            local ax, ay, seg = pts[2 * v - 3], pts[2 * v - 2], cum[v] - cum[v - 1]
+            local slices = mmax(1, mfloor(seg / SWIMS.STEP + 0.5))
+            for s = 1, slices do
+                local t = (s - 0.5) / slices
+                if Nav.OpenWater(ci, ax + t * (pts[2 * v - 1] - ax), ay + t * (pts[2 * v] - ay)) then
+                    local from, to = cum[v - 1] + (s - 1) / slices * seg, cum[v - 1] + s / slices * seg
+                    if open and from - open.to < SWIMS.GAP then
+                        open.to = to
+                    else
+                        open = { from = from, to = to }
+                        found[#found + 1] = open
+                    end
+                end
+            end
+        end
+    end
+    local swims = {}
+    for k = 1, #found do
+        if found[k].to - found[k].from >= WALK_MIN_RUN then swims[#swims + 1] = found[k] end
+    end
+    path.swims = swims[1] and swims or false
+    return path.swims
 end
 
 -- One walked step as a step per zone its way crosses, or nil when it stays
@@ -2247,9 +2297,19 @@ local function WalkPieces(step, from, data, env, first)
     step.jumps = path.jumps
     -- Cut by zone already: it stays as cut, wherever the player stands by
     -- the next pass (its jumps, above, are all a route kept needs back).
-    if step.walkZone then return nil end
+    if step.walkZone or step.swim then return nil end
     local pts, cum = path.pts, path.cum
     local runs = {}
+    -- A long swim is one stretch from the water's edge to the landing,
+    -- whatever zones the water lies in.
+    local SWIM = SWIMS.SWIM
+    local swims = not env.wholeWalks and SWIMS.Of(ci, path) or nil
+    local function Swum(at)
+        for k = 1, swims and #swims or 0 do
+            if at >= swims[k].from and at < swims[k].to then return true end
+        end
+        return false
+    end
     -- The continent names the zone around a city for the city's own points
     -- (Thunder Bluff's read as Mulgore, 2026-11-09): inside the map box of
     -- the city set out from, or walked to, a point is the city's. A city
@@ -2298,21 +2358,36 @@ local function WalkPieces(step, from, data, env, first)
                 break
             end
         end
+        -- zone: the one the water is entered in.
+        local zone
+        if Swum(at) then zone, map = map, SWIM end
         local run = runs[#runs]
         if map and (not run or run.map ~= map) then
             runs[#runs + 1] = { map = map, name = name or "?", at = at, x = x, y = y, door = atDoor and true or nil,
-                                z = atDoor and atDoor.z or nil }
+                                z = atDoor and atDoor.z or nil, zone = zone }
         end
     end
-    -- Read at each bend, every WALK_SAMPLE yards between two, and with a
-    -- roofed city at each door, where its stretch ends or begins.
+    -- Read at each bend, every WALK_SAMPLE yards between two, at a swim's
+    -- two ends and at a roofed city's doors.
     local doors, door = roof or {}, 1
-    local function Doors(upTo)
-        while doors[door] and doors[door].at <= upTo do
-            local d = doors[door]
-            atDoor = d
-            Read(d.x, d.y, d.at)
-            atDoor, door = nil, door + 1
+    local edges, edge = {}, 1
+    for k = 1, swims and #swims or 0 do
+        edges[#edges + 1], edges[#edges + 2] = swims[k].from, swims[k].to
+    end
+    local function Marks(upTo)
+        while true do
+            local d, e = doors[door], edges[edge]
+            if d and d.at <= upTo and not (e and e < d.at) then
+                atDoor = d
+                Read(d.x, d.y, d.at)
+                atDoor, door = nil, door + 1
+            elseif e and e <= upTo then
+                local x, y = SWIMS.Spot(path, e)
+                Read(x, y, e)
+                edge = edge + 1
+            else
+                break
+            end
         end
     end
     for v = 1, #pts / 2 do
@@ -2321,11 +2396,11 @@ local function WalkPieces(step, from, data, env, first)
             local extra = mfloor(seg / WALK_SAMPLE)
             for s = 1, extra do
                 local t = s / (extra + 1)
-                Doors(cum[v - 1] + t * seg)
+                Marks(cum[v - 1] + t * seg)
                 Read(ax + t * (pts[2 * v - 1] - ax), ay + t * (pts[2 * v] - ay), cum[v - 1] + t * seg)
             end
         end
-        Doors(cum[v])
+        Marks(cum[v])
         Read(pts[2 * v - 1], pts[2 * v], cum[v])
     end
     -- A city's map reaches past its walls (Undercity's over the lake road):
@@ -2338,7 +2413,7 @@ local function WalkPieces(step, from, data, env, first)
             local run = runs[c]
             local own = (c == #runs and (run.map == goalMap or run.map == env.goalZone))
                 or (c == 1 and first and env.startCity and env.startCity.map == run.map)
-            if env.isCity and env.isCity(run.map) and not own then
+            if run.map ~= SWIM and env.isCity and env.isCity(run.map) and not own then
                 table.remove(runs, c)
                 if c == 1 then
                     if runs[1] then runs[1].at, runs[1].x, runs[1].y = 0, fx, fy end
@@ -2390,13 +2465,13 @@ local function WalkPieces(step, from, data, env, first)
         end
     end
     -- Along a border the way crosses back and forth: a zone left for less
-    -- than BORDER_DIP and come back to is one step.
+    -- than BORDER_DIP and come back to is one step. Never across a swim.
     do
         local k = 1
         while runs[k] do
             local back
             for j = k + 2, #runs do
-                if runs[j].at - runs[k + 1].at >= BORDER_DIP then break end
+                if runs[j - 1].map == SWIM or runs[j].at - runs[k + 1].at >= BORDER_DIP then break end
                 if runs[j].map == runs[k].map then
                     back = j
                     break
@@ -2424,7 +2499,15 @@ local function WalkPieces(step, from, data, env, first)
     local count = #runs
     local intoGoal = env.goalZone and count > 1 and runs[count].map == env.goalZone
     if intoGoal then count = count - 1 end
-    if count < 2 and not intoGoal then return nil end
+    local L = ns.L
+    if count < 2 and not intoGoal then
+        if not (runs[1] and runs[1].map == SWIM) then return nil end
+        -- Swum from end to end: the step says so.
+        local whole = {}
+        for key, value in pairs(step) do whole[key] = value end
+        whole.swim, whole.text = true, sformat(L["GPS_STEP_SWIM_NOTE_FMT"], step.text or "")
+        return { whole }
+    end
     -- One step per walk (the setting): only a zone goal's border ends it early.
     local firstRun = 1
     if env.wholeWalks then
@@ -2432,7 +2515,6 @@ local function WalkPieces(step, from, data, env, first)
         firstRun = count
         runs[count].at, runs[count].x, runs[count].y = 0, fx, fy
     end
-    local L = ns.L
     local out = {}
     for k = firstRun, count do
         local run, nxt = runs[k], runs[k + 1]
@@ -2452,27 +2534,40 @@ local function WalkPieces(step, from, data, env, first)
         if border then ex, ey = border.x, border.y end
         local straight = msqrt((ex - run.x) ^ 2 + (ey - run.y) ^ 2)
         piece.wind = straight > 5 and mmax(1, (stop - run.at) / straight) or nil
-        piece.walkZone = run.map
+        local swum = run.map == SWIM
+        piece.swim = swum or nil
+        piece.walkZone = not swum and run.map or run.zone
         if border then
-            -- Up to the border: done on entering the next zone.
+            -- Up to the border: done on entering the next zone. A swim's
+            -- two ends are spots, its landing on the map of the land there.
+            local ashore = border.map ~= SWIM
+            local onMap = not swum and run.map or (ashore and border.map) or run.zone
             local mx, my
-            if env.mapPos then mx, my = env.mapPos(ci, border.x, border.y, run.map) end
+            if env.mapPos and onMap then mx, my = env.mapPos(ci, border.x, border.y, onMap) end
             -- A border the zone's own map cannot place: the walk stays whole.
             if env.mapPos and not mx then return nil end
             -- z: the walk's own floor there where floors stack (a door's).
-            local spot = { ci = ci, wx = border.x, wy = border.y, m = run.map, x = mx, y = my, z = border.z }
-            piece.mapID, piece.x, piece.y, piece.go, piece.arrive = run.map, mx, my, spot, spot
-            piece.enter = border.map
+            local spot = { ci = ci, wx = border.x, wy = border.y, m = onMap, x = mx, y = my, z = border.z }
+            piece.mapID, piece.x, piece.y, piece.go, piece.arrive = onMap, mx, my, spot, spot
+            piece.enter = not swum and ashore and border.map or nil
             -- Ends at a roofed city's door: the way past it is on other ground.
             piece.door = border.door
             piece.near = nil   -- a border is reached itself
             if env.wholeWalks then
                 piece.text = step.text
+            elseif swum then
+                -- Back to the zone it left: across; else to where it lands.
+                local left = runs[k - 1] and runs[k - 1].map or run.zone
+                piece.text = border.map == left and L["GPS_STEP_SWIM_ACROSS"] or sformat(L["GPS_STEP_SWIM_TO_FMT"], border.name)
+            elseif not ashore then
+                piece.text = sformat(L["GPS_STEP_TO_WATER_FMT"], run.name)
             elseif k < count and env.isCity and env.isCity(run.map) then
                 piece.text = (L["GPS_STEP_EXIT_FMT"]):format(run.name)
             else
                 piece.text = (L["GPS_STEP_WALK_THROUGH_FMT"]):format(run.name, border.name)
             end
+        elseif swum then
+            piece.text = sformat(L["GPS_STEP_SWIM_NOTE_FMT"], step.text or "")
         end
         KeepStretch(ci, path, run.at, stop, run.x, run.y, ex, ey, piece.near)
         out[#out + 1] = piece
