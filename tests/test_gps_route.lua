@@ -1491,6 +1491,28 @@ function tests.walk_alongABorderEachZoneIsOneStep()
     H.assertEq(out[2].enter, 12)
 end
 
+-- Alpha for the first 350 yd, Bravo for the 1500 after, then Alpha again:
+-- a zone walked through, no border the way runs along (a route crossed
+-- Dustwallow Marsh between two stretches of The Barrens and named only
+-- The Barrens, 2026-12-11).
+local function zoneWalkedThrough(_, x, y)
+    if x >= 800 or y < 300 then return 10, "Alpha" end
+    return 11, "Bravo"
+end
+
+function tests.walk_aZoneWalkedThroughBetweenTwoStretchesOfAnother_keepsItsStep()
+    local _, ns, Route = fresh()
+    withNav(ns, junction)
+    local steps, start, target = walk(Route)
+    local out = Route.SplitWalks(steps, start, data(), { zoneAt = zoneWalkedThrough })
+    H.assertEq(#out, 3, "Alpha, Bravo, Alpha: " .. #out)
+    H.assertEq(out[1].walkZone, 10)
+    H.assertEq(out[1].enter, 11, "into Bravo")
+    H.assertEq(out[2].walkZone, 11, "Bravo is a step of its own")
+    H.assertEq(out[2].enter, 10, "and back into Alpha")
+    H.assertEq(out[3].arrive, target)
+end
+
 function tests.walk_toAZoneEndsOnEnteringIt()
     local _, ns, Route = fresh()
     withNav(ns, junction)

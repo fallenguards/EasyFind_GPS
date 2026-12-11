@@ -2227,6 +2227,7 @@ end
 local WALK_SAMPLE = 100    -- yards between zone readings along a walk
 local WALK_MIN_RUN = 150   -- a zone crossed for less than this is no step
 local ROOF_GAP = 200       -- open ground crossed for less between two roofs of a roofed city is a court of it
+local BORDER_DIP = 1000    -- a zone left for less than this and come back to was never left
 
 local function PointWorld(p)
     if not p then return nil end
@@ -2387,14 +2388,23 @@ local function WalkPieces(step, from, data, env, first)
             r = r + 1
         end
     end
-    -- A way along a border crosses it back and forth: a zone left and come
-    -- back to is one step, through to where the way leaves it last.
-    for k = 1, #runs do
-        if not runs[k] then break end
-        for j = #runs, k + 1, -1 do
-            if runs[j].map == runs[k].map then
-                for _ = k + 1, j do table.remove(runs, k + 1) end
-                break
+    -- Along a border the way crosses back and forth: a zone left for less
+    -- than BORDER_DIP and come back to is one step.
+    do
+        local k = 1
+        while runs[k] do
+            local back
+            for j = k + 2, #runs do
+                if runs[j].at - runs[k + 1].at >= BORDER_DIP then break end
+                if runs[j].map == runs[k].map then
+                    back = j
+                    break
+                end
+            end
+            if back then
+                for _ = k + 1, back do table.remove(runs, k + 1) end
+            else
+                k = k + 1
             end
         end
     end
