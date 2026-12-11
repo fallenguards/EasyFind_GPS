@@ -58,6 +58,7 @@ local function fresh(deadly, west, sealed, zoom, waypoints, settings)
                     from = { ci = 1, wx = -100, wy = 0 } }
     ns.GPS = {
         CurrentRoute = function() return route end,
+        ShownRoute = function() return route end,
         PlayerWorldPos = function() return 1, 0, west or 0 end,
     }
     ns.GPSRoute = {

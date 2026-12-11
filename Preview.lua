@@ -39,6 +39,9 @@ local KIND_COLOR = { walk = ROUTE_BLUE, taxi = { 1, 0.55, 0.1 }, boat = { 0.1, 0
 -- The part of the route already walked, faded so it does not read as the way.
 local PASSED_COLOR, PASSED_ALPHA = { 0.78, 0.8, 0.84 }, 0.45
 Preview.DANGER_COLOR = { 0.95, 0.18, 0.15 }   -- ground deadly to the player
+-- A walk still being worked out: its straight stand-in this faint, so it
+-- never reads as the way (2026-12-11: "ppl may start upon wrong path").
+Preview.OWED_ALPHA = 0.3
 -- A guide's farm circuit (GPS.circuit): gold, thinner than the way, closed.
 Preview.CIRCUIT_COLOR, Preview.CIRCUIT_SPAN, Preview.CIRCUIT_ALPHA = { 0.95, 0.78, 0.25 }, 0.6, 0.85
 local CASING, CASING_COLOR = 1.5, { 0.06, 0.05, 0.08 }
@@ -59,7 +62,8 @@ local shownMap, shownIndex
 local since = 0
 local gamePin, gameR, gameCheck = nil, nil, 0   -- the map's own pin on the end, its radius
 
-local function Route() local g = ns and ns.GPS return g and g.CurrentRoute and g.CurrentRoute() end
+-- The route on screen: none while one is on hold (GPS.Finding).
+local function Route() local g = ns and ns.GPS return g and g.ShownRoute and g.ShownRoute() end
 
 -- The glyph a destination's quest mark is drawn with, where the client has
 -- the game's quest button art (the classic clients lack the ring).
@@ -439,7 +443,8 @@ local function World(p)
 end
 
 -- A walked leg's way on foot in world yards and its continent, or nothing
--- without one. Kept per step until its start moves.
+-- without one, and true while one is still being worked out. Kept per step
+-- until its start moves.
 local walks = {}
 local function WalkWorld(route, i, start, target)
     local find = ns.GPSRoute and ns.GPSRoute.WalkPath
@@ -458,7 +463,8 @@ local function WalkWorld(route, i, start, target)
         if path == nil then
             local draw = ns.GPS and ns.GPS.DrawWalk
             if draw then draw(ci, sx, sy, tx, ty, near, ghost) end
-            return nil
+            local owed = ns.GPSRoute.WalkOwed
+            return nil, nil, owed and owed(ci, sx, sy, tx, ty, near, ghost) or false
         end
         c = { route = route, key = key, ci = ci, path = path }
         walks[i] = c
@@ -728,6 +734,8 @@ local function Draw()
     local mapID = WorldMapFrame and WorldMapFrame.GetMapID and WorldMapFrame:GetMapID()
     if not (route and canvas and mapID) then
         if overlay then overlay:Hide() end
+        -- Gone or on hold: the end pin it set goes with its line.
+        if drawn.route and ns.MapSearch and ns.MapSearch.HideRouteEnd then ns.MapSearch:HideRouteEnd() end
         drawn.route = nil
         return
     end
@@ -820,7 +828,7 @@ local function Draw()
                     PenTo(Frac(affine, fromHere.px, fromHere.py))
                 end
                 if tci == affine.ci then
-                    Pen(color, alpha, trim)
+                    Pen(color, fromHere.owed and alpha * Preview.OWED_ALPHA or alpha, trim)
                     PenTo(Frac(affine, fromHere.px, fromHere.py))
                     PenTo(Frac(affine, tx, ty))
                 end
@@ -828,8 +836,8 @@ local function Draw()
                 -- Its way on foot for a walk, straight otherwise; drawn where
                 -- it lies on this map.
                 Pen(color, alpha, trim)
-                local path, pci
-                if step.kind == "travel" and not step.fly then path, pci = WalkWorld(route, i, start, target) end
+                local path, pci, owed
+                if step.kind == "travel" and not step.fly then path, pci, owed = WalkWorld(route, i, start, target) end
                 if path and pci == affine.ci then
                     local pts = path.pts
                     trace.affine, trace.color, trace.alpha, trace.trim = affine, color, alpha, trim
@@ -848,6 +856,7 @@ local function Draw()
                     local sci, sx, sy = World(start)
                     local tci, tx, ty = World(target)
                     if sci == affine.ci and tci == affine.ci then
+                        if owed then Pen(color, alpha * Preview.OWED_ALPHA, trim) end
                         PenTo(Frac(affine, sx, sy))
                         PenTo(Frac(affine, tx, ty))
                     end

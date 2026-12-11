@@ -34,7 +34,8 @@ local since = 0
 local aimCi                    -- the continent the last aim was taken on
 
 local function DB() return EasyFind and EasyFind.db end
-local function Route() local g = ns.GPS return g and g.CurrentRoute and g.CurrentRoute() end
+-- The route on screen: none while one is on hold (GPS.Finding).
+local function Route() local g = ns.GPS return g and g.ShownRoute and g.ShownRoute() end
 local function Enabled() local db = DB() return not (db and db.gpsArrow == false) end
 
 -- The way from (px, py) to (ax, ay) as the game turns: from north toward west.

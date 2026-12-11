@@ -65,6 +65,7 @@ local function Follower(planned)
     local queue, drawn = {}, {}
     local function Key(sx, sy, tx, ty) return ("%.2f:%.2f>%.2f:%.2f"):format(sx, sy, tx, ty) end
     ns.GPS.CurrentRoute = function() return route end
+    ns.GPS.ShownRoute = ns.GPS.CurrentRoute
     ns.GPS.PlayerWorldPos = function() return 0, player.x, player.y end
     ns.GPS.DrawWalk = function(_, sx, sy, tx, ty)
         queue[#queue + 1] = { sx, sy, tx, ty }

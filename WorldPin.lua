@@ -73,7 +73,8 @@ local sizeMult = 1
 local paint = {}      -- every tinted texture with its role, for a repaint
 
 local function DB() return EasyFind and EasyFind.db end
-local function Route() local g = ns and ns.GPS return g and g.CurrentRoute and g.CurrentRoute() end
+-- The route on screen: none while one is on hold (GPS.Finding).
+local function Route() local g = ns and ns.GPS return g and g.ShownRoute and g.ShownRoute() end
 local function Enabled() local db = DB() return not (db and db.gpsWorldPin == false) end
 
 -- The look: "calm", a still funnel of light onto the emblem, or "flame",

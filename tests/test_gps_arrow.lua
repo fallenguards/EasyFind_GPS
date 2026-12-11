@@ -28,6 +28,7 @@ local function fresh(planned, opts)
     end
     ns.GPS = {
         CurrentRoute = function() return route end,
+        ShownRoute = function() return route end,
         PlayerWorldPos = function() return 1, player.x, player.y end,
         DrawWalk = function(_, sx, sy, tx, ty) planner.asked[#planner.asked + 1] = { sx, sy, tx, ty } return true end,
     }

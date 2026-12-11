@@ -117,7 +117,7 @@ local function Arrow(sx, sy)
     E.IsIndoors = function() return false end
     local route = { steps = { { kind = "travel", go = { ci = 1, wx = DORAS[1], wy = DORAS[2] } } }, active = 1,
                     from = { ci = 1, wx = sx, wy = sy } }
-    ns.GPS = { CurrentRoute = function() return route end, PlayerWorldPos = function() return 1, player.x, player.y end,
+    ns.GPS = { CurrentRoute = function() return route end, ShownRoute = function() return route end, PlayerWorldPos = function() return 1, player.x, player.y end,
                DrawWalk = function() return false end }
     ns.GPSRoute = { WalkPath = function(ci, ax, ay, bx, by)
         local pts, _, _, _, _, _, zs = Nav.Path(ci, ax, ay, bx, by)

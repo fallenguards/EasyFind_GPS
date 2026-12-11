@@ -74,7 +74,8 @@ local cur, nxt = {}, {}
 local stamp                    -- the GetTime() the last reading was taken at
 local axes = {}                -- per continent: north and west as world directions
 
-local function Route() local g = ns.GPS return g and g.CurrentRoute and g.CurrentRoute() end
+-- The route on screen: none while one is on hold (GPS.Finding).
+local function Route() local g = ns.GPS return g and g.ShownRoute and g.ShownRoute() end
 
 local function World(p)
     if not p then return nil end
@@ -464,7 +465,7 @@ local function Take(r, now)
     if not (ci and tci == ci and tx) then return end
     r.route, r.index, r.ci, r.px, r.py, r.tx, r.ty = route, index, ci, px, py, tx, ty
     r.straight = msqrt((tx - px) ^ 2 + (ty - py) ^ 2)
-    r.ride, r.path = RIDES[step.kind] or inLift, false
+    r.ride, r.path, r.owed = RIDES[step.kind] or inLift, false, false
     r.ok = true
     if r.ride or step.fly then return end
     local sci, sx, sy = StartOf(route, index)
@@ -510,7 +511,12 @@ local function Take(r, now)
             seg, along, off, qx, qy = Nearest(path, px, py, walk, side)
         end
     end
-    if not path then return end
+    if not path then
+        -- Not worked out yet (no way: false): the straight line is a stand-in.
+        local owed = ns.GPSRoute and ns.GPSRoute.WalkOwed
+        if path == nil and owed then r.owed = owed(ci, walk.fx, walk.fy, walk.tx, walk.ty, walk.near, walk.ghost) end
+        return
+    end
     walk.seg, walk.along, walk.alongOn = seg, along, path
     r.path, r.seg, r.along, r.off, r.qx, r.qy, r.trail = path, seg, along, off, qx, qy, path.trail
 end

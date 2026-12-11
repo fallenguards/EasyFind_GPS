@@ -13,6 +13,8 @@ local function Planner(fmt)
     local t = assert(src:find("function Planner.Tick()", s, true), "Planner.Tick not after it")
     local _, e = src:find("\nend\r?\n", t)
     local GPS = { planning = { name = "Gadgetzan" } }
+    -- The way on hold: the named plan's here (GPS.Finding has the walks' wait too).
+    function GPS.Finding() return GPS.planning and GPS.planning.name or nil end
     local env = setmetatable({
         GPS = GPS,
         L = { GPS_PLANNING_FMT = fmt },

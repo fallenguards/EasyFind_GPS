@@ -111,6 +111,7 @@ local function fresh(opts)
     local state = { route = route }
     ns.GPS = {
         CurrentRoute = function() return state.route end,
+        ShownRoute = function() return state.route end,
         PlayerWorldPos = function() return player.ci, player.x, player.y end,
         WorldPos = function() return NPC_SPOT.ci, NPC_SPOT.wx, NPC_SPOT.wy end,
     }

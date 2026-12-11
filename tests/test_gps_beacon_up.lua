@@ -82,6 +82,7 @@ local function Load(db, light)
     ns.ClassicTreePiece = function() return nil end
     ns.GPS = {
         CurrentRoute = function() return route end,
+        ShownRoute = function() return route end,
         PlayerWorldPos = function() return 1, 1660, -4350 end,
         DistanceText = function(yd) return ("%d yd"):format(yd) end,
         ArrowBoxShown = function() return false end,

@@ -706,7 +706,7 @@ local Planner = { frame = CreateFrame("Frame"), IDLE_RELEASE = 60, dots = 1,
 -- A label saying a way is being found, its dots counting one to three
 -- while the plan runs; the locale's own trailing dots make way for them.
 function Planner.Show(fs)
-    local text = sformat(L["GPS_PLANNING_FMT"], GPS.planning.name or "?")
+    local text = sformat(L["GPS_PLANNING_FMT"], GPS.Finding() or "?")
     text = text:gsub("%.%.%.$", ""):gsub("\226\128\166$", "") .. string.rep(".", Planner.dots)
     fs:SetText(text)
     Planner.labels[fs] = text
@@ -714,7 +714,7 @@ end
 
 -- Every 0.35 s of a plan: the next count on each label still saying it.
 function Planner.Tick()
-    if not GPS.planning then
+    if not GPS.Finding() then
         if Planner.dotTicker then Planner.dotTicker:Cancel() end
         Planner.dotTicker = nil
         wipe(Planner.labels)
@@ -753,7 +753,7 @@ local function PlanStep()
         return
     end
     local Nav = ns.GPSNav
-    if Nav then Nav.sliceEnd = debugprofilestop() + (GPS.planning and PLAN_BUDGET_MS or PLAN_BUDGET_BACK_MS) end
+    if Nav then Nav.sliceEnd = debugprofilestop() + (GPS.Finding() and PLAN_BUDGET_MS or PLAN_BUDGET_BACK_MS) end
     local before = collectgarbage("count")
     local ok, a, b, c = coroutine.resume(co)
     if Nav then Nav.sliceEnd = nil end
@@ -1253,6 +1253,8 @@ end
 
 -- The time on every surface, without a full redraw.
 local function UpdateEtaText(route)
+    -- A route on hold has no time to show yet.
+    if route and GPS.Finding() then route = nil end
     local eta = ""
     if route and not route.arrived and route.eta and route.eta > 0 then eta = EtaText(route.eta) end
     for i = 1, #surfaces do
@@ -1501,6 +1503,7 @@ end
 -- where the plan set out from (BuildStops), so the drawn way begins there.
 function GPS.Replanned(route, steps, total, advice)
     route.steps, route.eta, route.total, route.advice, route.t, route.there = steps, total, total, advice, time(), nil
+    route.ready = nil
     route.avoidKey = GPS.AvoidKey(route.wayAvoid)
     if ns.GPSRoute and ns.GPSRoute.ShowWalks then ns.GPSRoute.ShowWalks(nil) end
     local set = GPS.RouteStart(route)
@@ -1518,7 +1521,7 @@ end
 -- learned. A field: the file is at 200 locals.
 function GPS.Replan(route)
     local via = GPS.ViaLeft(route, ns.GPSRoute and ns.GPSRoute.recordedKnown)
-    GPS:Plan(nil, function() return GPS:BuildStops(route, via, route.wayAvoid, true, "first") end,
+    GPS:Plan(route.dest and route.dest.name or "?", function() return GPS:BuildStops(route, via, route.wayAvoid, true, "first") end,
         function(steps, total, advice)
             if steps and Route() == route then GPS.Rerouted(route, via, steps, total, advice) end
         end)
@@ -2344,6 +2347,26 @@ local function Soon(fn)
     end)
 end
 
+-- A route on hold, and the place it goes to: one being found in place of
+-- the shown one, or found with its walks still being worked out (ready
+-- once they are). Nothing of either shows meanwhile: no old way, no
+-- straight stand-ins, no steps that change (2026-12-11: "i dont get why we
+-- are doing this instead of holding until ready"). Nothing at work: shown.
+function GPS.Finding()
+    if GPS.planning then return GPS.planning.name or "?" end
+    local route = Route()
+    if route and not route.arrived and not route.ready and (GPS:IsPlanning() or jobsPending > 0) then
+        return route.dest and route.dest.name or "?"
+    end
+    return nil
+end
+
+-- The route the surfaces draw: none while one is on hold.
+function GPS.ShownRoute()
+    if GPS.Finding() then return nil end
+    return Route()
+end
+
 -- Planned once the route is on screen, never in the way of showing it: what
 -- to pick up on the way, then the other ways, owed to the route until they
 -- land on it (GPS.RetryOtherWays).
@@ -2430,6 +2453,11 @@ local function AfterRoute(onlyDraw)
         local Engine = ns.GPSRoute
         if not (route and route.dest and route.from and not route.arrived and Engine and Engine.DrawWalks)
             or GPS:IsPlanning() then
+            -- No walks to work out, or a plan in their way: shown as it is.
+            if route and route == shownRoute and not route.ready then
+                route.ready = true
+                Refresh()
+            end
             if not onlyDraw then PlanOtherWays() end
             return
         end
@@ -2453,6 +2481,7 @@ local function AfterRoute(onlyDraw)
             if Engine.ShowWalks then Engine.ShowWalks(route, steps, route.from) end
             route.walks = Engine.SaveWalk and KeptWalks(steps, route.from) or nil
             if route.report and Engine.StepsCode then route.report.steps = Engine.StepsCode(steps) end
+            route.ready = true
             closing.eta = nil
             if ns.GPSFollow and ns.GPSFollow.Reset then ns.GPSFollow.Reset() end
             if ns.GPSPreview and ns.GPSPreview.Follow then ns.GPSPreview:Follow() end
@@ -3205,7 +3234,7 @@ local function FromRow(container)
 end
 
 local function Render(container)
-    local route = Route()
+    local route = GPS.ShownRoute()
     SearchHint(container)
     -- Picking a start: the search and its hits in the steps' place.
     if GPS.picking == container then route = nil end
@@ -3217,7 +3246,7 @@ local function Render(container)
     if container.track then StyleTrackButton(container.track, route ~= nil and RouteTracked()) end
     if not route then
         if ns.GPSPreview and ns.GPSPreview.Reset then ns.GPSPreview:Reset() end
-        if GPS.planning then Planner.Show(container.title) else container.title:SetText("") end
+        if GPS.Finding() then Planner.Show(container.title) else container.title:SetText("") end
         for i = 1, #rows do rows[i]:Hide() end
         for i = 1, #(container.tips or {}) do container.tips[i]:Hide() end
         if container.fromRow then container.fromRow:Hide() end
@@ -3228,7 +3257,7 @@ local function Render(container)
         -- A first way being found says so in the hint's place, under the
         -- trip's fields (the title saying it sits behind them); else the
         -- search box says what to do, or the hint does.
-        local finding = container.trip and GPS.planning
+        local finding = container.trip and GPS.Finding()
         if finding then
             ns.GPSTrip.PlaceEmpty(container, true)
             Planner.Show(container.empty)
@@ -4421,7 +4450,7 @@ local function BuildSurface(frame, opts)
         if self.search then
             -- While a way is found the title says so in the box's place.
             -- With the trip editor up, its fields do the searching.
-            local searching = not GPS.planning and not self.trip
+            local searching = not GPS.Finding() and not self.trip
             self.search:SetShown(searching)
             local typed = (self.hitCount or 0) > 0
             self.hitList:SetShown((searching and (not hasRoute or typed)) or (self.hitsFor ~= nil and typed))
@@ -5938,14 +5967,15 @@ end
 -- The section in the Era watch's look: the route's title as a quest's,
 -- its steps as the quest's lines, the current one white.
 function Look.RenderEra(f)
-    local route = Route()
+    local route = GPS.ShownRoute()
     SearchHint(f)
     if GPS.picking == f then route = nil end
     if f.dangerLine then f.dangerLine:Hide() end
     local scale = PopoutTextScale(f)
     local lineH = Look.LineH(scale)
     Look.Restyle(f.eraTitle, "era", 10, "GameFontHighlight", scale)
-    local text = route and DestText(route) or L["APP_GPS"]
+    local finding = not route and GPS.Finding()
+    local text = route and DestText(route) or finding and sformat(L["GPS_PLANNING_FMT"], finding) or L["APP_GPS"]
     local hits = route and f.search and (f.hitCount or 0) > 0
     -- A start picked: its line above the destination's, in the title's gold,
     -- so a route from elsewhere reads so at once; a click picks another.
@@ -5968,6 +5998,7 @@ function Look.RenderEra(f)
     local widest, tall = Look.EraFill(f.eraTitle, text, lineH)
     widest, tall = mmax(widest, fromW), tall + lead
     if f.eraGrip:IsMouseOver() then f.eraTitle:SetTextColor(1, 1, 1) else f.eraTitle:SetTextColor(unpack(Look.TITLE)) end
+    if finding then Planner.Show(f.eraTitle) end
     local n = start and 1 or 0
     if route and f.search then
         -- The box after the title; the places it finds take the steps' place.
@@ -6022,7 +6053,7 @@ function Look.RenderEra(f)
             EraTips(TipsAfter(tips, i, #items))
         end
         EraTips(TipsAfter(tips, nil, #items))
-    elseif f.search then
+    elseif f.search and not finding then
         -- The search box right of the name, and the places it finds under it.
         GPS.SearchRight(f, f, "RIGHT", -10)
         f.search:Show()
@@ -6054,7 +6085,7 @@ RenderDock = function(f)
     local gap = q and q.GAP * k or DOCK_LINE_GAP
     local minH = q and 10 or 12
     local dash = q and "" or (QUEST_DASH or "- ")
-    local route = Route()
+    local route = GPS.ShownRoute()
     local y = -(headH + (q and 0 or 8))
     local nTips = 0
     SearchHint(f)
@@ -6215,7 +6246,19 @@ RenderDock = function(f)
         f.titleBtn:Hide()
         f.track:Hide()
         for i = 1, #f.lines do f.lines[i]:Hide() end
-        if f.search then
+        if GPS.Finding() then
+            -- A route being found: it says so in the title's place.
+            if f.search then
+                f.search:Hide()
+                f.hitList:Hide()
+            end
+            f.title:ClearAllPoints()
+            f.title:SetPoint("TOPLEFT", f, "TOPLEFT", titleX, y)
+            f.title:SetWidth((f.head:GetWidth() or 260) - titleX)
+            Planner.Show(f.title)
+            f.title:Show()
+            y = y - (f.title:GetStringHeight() or 14)
+        elseif f.search then
             -- The search box, and the places it finds, in the steps' place.
             GPS.SearchRight(f, f, "RIGHT", -10)
             f.search:Show()
@@ -7319,17 +7362,19 @@ local function BuildPopout()
     BuildSurface(f, {
         padX = 12, padY = 9, padRight = 64, bodyPadRight = 12, search = true, compact = true, titleOpensMap = true,
         onRouteChanged = function(self)
+            -- A route on hold lays out as none: the way being found says so.
+            local route = GPS.ShownRoute()
             -- The fold button folds a route; with none there is nothing to fold.
-            if self.collapseBtn then self.collapseBtn:SetShown(Route() ~= nil) end
+            if self.collapseBtn then self.collapseBtn:SetShown(route ~= nil) end
             local hits = self.search ~= nil and (self.hitCount or 0) > 0
-            local folded = self.collapsed == true and Route() ~= nil
-            local bare = self.fieldsHidden and Route() ~= nil and not folded
+            local folded = self.collapsed == true and route ~= nil
+            local bare = self.fieldsHidden and route ~= nil and not folded
             if self.trip then
                 ns.GPSTrip.Fold(self, folded)
                 if bare then self.trip:Hide() end
             end
             if self.fieldsBtn then
-                self.fieldsBtn:SetShown(Route() ~= nil and not folded)
+                self.fieldsBtn:SetShown(route ~= nil and not folded)
                 self.fieldsBtn:Point(not bare)
             end
             -- The header row: the trip's fields while they show (one pixel
@@ -7337,22 +7382,22 @@ local function BuildPopout()
             local headRow = (self.trip and (self.trip:IsShown() or bare)) and self.trip:GetHeight() or 20
             -- The buttons' own strip over a route's fields; with none, or
             -- folded, they share the one header row (typing keeps it so).
-            local above = Route() ~= nil and not folded
+            local above = route ~= nil and not folded
             local strip = above and self.headStrip or 0
-            local tight = (not Route() and not hits and not GPS.planning) or folded
+            local tight = (not route and not hits and not GPS.Finding()) or folded
             if tight then
                 -- One tight title row: a folded route, or no route, where the row
                 -- holds the search box and typed results unfold below.
                 -- The one "where to" field: 8 round its box, not round its
                 -- row, which is taller by the gap between fields.
                 local gap = 0
-                local field = not Route() and self.trip and self.trip:IsShown() and self.trip.rows[1]
+                local field = not route and self.trip and self.trip:IsShown() and self.trip.rows[1]
                 if field and field.box then gap = mmax(0, (field:GetHeight() - field.box:GetHeight()) / 2) end
                 self:SetHeaderPad(8 - gap, above)
                 self:SetHeight(8 - gap + strip + headRow + 8 - gap)
                 self.list:Hide(); self.eta:Hide(); self.etaTag:Hide(); self.clearBtn:Hide(); self.empty:Hide()
                 if self.search then
-                    self.search:SetShown(not (Route() or GPS.planning or self.trip))
+                    self.search:SetShown(not (route or GPS.Finding() or self.trip))
                     self.hitList:Hide()
                 end
                 return
@@ -7363,14 +7408,14 @@ local function BuildPopout()
             local line = 4 + 14 + 8   -- the time line under the name
             local h
             -- With a route, typed places take the steps' place.
-            self.list:SetShown(not (Route() and hits))
-            if Route() and hits then
+            self.list:SetShown(not (route and hits))
+            if route and hits then
                 h = head + line + self:HitViewH() + 12
-            elseif Route() then
+            elseif route then
                 h = head + line + (self.contentHeight or 0) + 4   -- the last row carries its own padding
             elseif hits then
                 h = head + self:HitViewH() + 12
-            elseif GPS.planning then
+            elseif GPS.Finding() then
                 h = head + 2 + (self.empty:GetStringHeight() or 14) + 12   -- "Finding a way to ..."
             elseif self.search then
                 h = head + 4   -- the search box alone, in the header row
@@ -7380,7 +7425,7 @@ local function BuildPopout()
             if fixed then
                 -- A fixed height: the step list, or the hits, scroll inside it.
                 self:SetHeight(fixed)
-                if hits then self:SetHitView(fixed - head - (Route() and line or 0) - 12) end
+                if hits then self:SetHitView(fixed - head - (route and line or 0) - 12) end
                 local avail = fixed - (head + line + 12)
                 self.list:SetHeight(mmax(1, math.min(self.contentHeight or 0, avail)))
                 self.list:SetClipsChildren(true)
@@ -7647,7 +7692,7 @@ local function RecordKnownFlights()
         return false
     end
     route.via = GPS.ViaLeft(route, c.flights)
-    GPS:Plan(nil, function()
+    GPS:Plan(route.dest.name, function()
         local steps, total, advice = GPS:BuildStops(route, route.via, route.wayAvoid, nil, "first")
         if not steps then
             route.via = nil
@@ -8266,5 +8311,6 @@ loginFrame:SetScript("OnEvent", function(self, event, unit, _, spellID)
     local p = last and (last.go or last.arrive)
     if Floors and Floors.Goal and route.dest and not route.dest.zone and p and p.wx then Floors.Goal(p.ci, p.wx, p.wy) end
     GPS.MarkStartIndoors(route)
+    route.ready = nil
     AfterRoute(route.others ~= nil)
 end)

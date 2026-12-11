@@ -1962,6 +1962,14 @@ end
 
 function Route.ForgetWalkPaths() walkPaths, walkPathCount = {}, 0 end
 
+-- A walk still to be worked out, where the grid can work one out: the
+-- straight line drawn meanwhile is a stand-in, no way to set out on.
+function Route.WalkOwed(ci, sx, sy, tx, ty, near, ghost)
+    local Nav = ns.GPSNav
+    if not (Nav and Nav.Ensure(ci)) then return false end
+    return Route.WalkPath(ci, sx, sy, tx, ty, true, near, ghost) == nil
+end
+
 -- The ways of the route on screen, by their ends alone: found whatever
 -- settings the grid is under by then and however the kept walks have
 -- turned over. A step's way is the stretch cut from the walk planned;
