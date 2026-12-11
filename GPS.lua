@@ -4506,7 +4506,14 @@ end
 
 local function BuildPage(frame)
     frame.gameLook = true         -- its fields are the map's own, not the theme's
-    BuildSurface(frame, { popoutButton = true, listGap = 14, onRouteChanged = FitPage })
+    -- The ways left out, as a row of wells over the fields.
+    local AvoidRow = ns.GPSAvoidRow
+    BuildSurface(frame, { popoutButton = true, listGap = 14, onRouteChanged = FitPage,
+                          padY = AvoidRow and 8 + AvoidRow.ROW or nil })
+    if AvoidRow then
+        frame.avoidRow = AvoidRow.Create(frame, AvoidRow.WELL, AvoidRow.GAP)
+        frame.avoidRow:SetPoint("TOP", frame, "TOP", 0, -5)
+    end
     frame.previewOnHover = true   -- this surface sits beside the map
     frame.mapFont = true          -- its steps follow the map search's font size
     -- Right-click: the window's menu, as on the window and the section.
@@ -4832,6 +4839,7 @@ function GPS.AvoidRow(kind)
             local route = Route()
             if route and route.wayAvoid then route.wayAvoid[kind] = d.gpsAvoid[kind] end
             GPS.PlanAgain()
+            if ns.GPSAvoidRow then ns.GPSAvoidRow.Refresh() end
         end }
 end
 
@@ -4863,6 +4871,7 @@ function GPS.SetDangerLevel(level)
     local route = Route()
     if route and route.wayAvoid then route.wayAvoid.danger, route.wayAvoid.offroad = d.gpsAvoid.danger, d.gpsAvoid.offroad end
     GPS.PlanAgain()
+    if ns.GPSAvoidRow then ns.GPSAvoidRow.Refresh() end
 end
 
 -- The box under the arrow and the beacon: shown unless switched off, its
@@ -7158,15 +7167,21 @@ local function BuildPopout()
     -- header hangs off the glyph and the close. above: the buttons in a
     -- strip of their own over the trip's fields, the settings cog at its
     -- left end; else centered on the folded title row, the cog left out.
-    f.headStrip = 11
-    local STRIP_TOP = 6
+    -- The strip is as tall as what stands in it: the row of ways left out
+    -- at the map page's size, else the buttons alone; all on its middle line.
+    local AvoidRow = ns.GPSAvoidRow
+    local STRIP_TOP, STRIP_H = 6, AvoidRow and AvoidRow.WELL or BTN
+    -- Where the row starts past the cog, and the room the buttons take.
+    local STRIP_ROW_X, STRIP_BUTTONS = 26, 64
+    local STRIP_MID = STRIP_TOP + STRIP_H / 2
+    f.headStrip = AvoidRow and STRIP_TOP + STRIP_H + 2 - 9 or 11
     function f:SetHeaderPad(pad, above)
         self.glyph:ClearAllPoints()
         -- The tracking face's art spills past its frame: it sits 4 px further out.
         self.glyph:SetPoint("TOPLEFT", self, "TOPLEFT", self.track and 4 or 8, -(pad + (above and self.headStrip or 0)))
         close:ClearAllPoints()
         if above then
-            close:SetPoint("TOPRIGHT", self, "TOPRIGHT", -8, -STRIP_TOP)
+            close:SetPoint("RIGHT", self, "TOPRIGHT", -8, -STRIP_MID)
         else
             -- On the header row: the trip's one field, else the folded title.
             local row = self.trip and self.trip:IsShown() and self.trip.rows[1]
@@ -7175,8 +7190,21 @@ local function BuildPopout()
         end
         if self.headCog then
             self.headCog:ClearAllPoints()
-            self.headCog:SetPoint("LEFT", self, "TOPLEFT", 6, -(STRIP_TOP + BTN / 2))
+            self.headCog:SetPoint("LEFT", self, "TOPLEFT", 6, -STRIP_MID)
             self.headCog:SetShown(above and GPS.CogsShown())
+        end
+        -- The ways left out, in the middle of the strip at the map page's
+        -- size: smaller where the window is too narrow for the row, and
+        -- left of the middle where the buttons stand in its way.
+        local row = self.avoidRow
+        if row then
+            local n, width = mmax(1, #row.wells), self:GetWidth()
+            local room = width - STRIP_ROW_X - STRIP_BUTTONS
+            row:SetWellSize(mmax(BTN, math.min(AvoidRow.WELL, mfloor((room - (n - 1) * AvoidRow.GAP) / n))), AvoidRow.GAP)
+            local span = row:GetWidth()
+            row:ClearAllPoints()
+            row:SetPoint("LEFT", self, "TOPLEFT", mmax(STRIP_ROW_X, math.min((width - span) / 2, width - STRIP_BUTTONS - span)), -STRIP_MID)
+            row:SetShown(above)
         end
     end
 
@@ -7272,6 +7300,10 @@ local function BuildPopout()
     if f.headCog then
         f.headCog:SetSize(12, 13)
         GPS.CogHover(f.headCog, f)
+    end
+    if AvoidRow then
+        f.avoidRow = AvoidRow.Create(f, AvoidRow.WELL, AvoidRow.GAP)
+        f.avoidRow:Hide()
     end
 
     BuildSurface(f, {

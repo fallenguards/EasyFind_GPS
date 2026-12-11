@@ -59,6 +59,7 @@ Arrow.lua
 Preview.lua
 Minimap.lua
 GPS.lua
+AvoidRow.lua
 Trip.lua
 MapClick.lua
 QuestDirections.lua
