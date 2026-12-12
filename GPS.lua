@@ -4347,31 +4347,14 @@ local function BuildSurface(frame, opts)
 
     if opts.popoutButton then
         -- The pop-out icon, a box with an arrow leaving its corner, at the
-        -- header's right in the close button's stroke style.
+        -- header's right: one antialiased glyph (tools/popout_glyph.py).
         local btn = CreateFrame("Button", nil, frame)
         btn:SetSize(18, 18)
         btn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -padRight, -(padY - 1))
-        local strokes = {}
-        local function stroke(w, h, x, y, rot)
-            local tex = btn:CreateTexture(nil, "OVERLAY")
-            tex:SetTexture("Interface\\Buttons\\WHITE8x8")
-            tex:SetSize(w, h)
-            tex:SetPoint("CENTER", btn, "CENTER", x, y)
-            if rot then tex:SetRotation(rot) end
-            strokes[#strokes + 1] = tex
-        end
-        -- Pixel-aligned: even stroke widths on whole-pixel centers, the
-        -- shaft overlapping the head so the corner reads as one line.
-        stroke(2, 11, -6, -1.5)          -- box: left
-        stroke(11, 2, -1.5, -6)          -- box: bottom
-        stroke(6, 2, -4, 3)              -- box: top, left part
-        stroke(2, 6, 3, -4)              -- box: right, bottom part
-        stroke(2, 12, 3, 3, -mpi / 4)    -- arrow shaft, from the box out to the tip
-        stroke(7, 2, 3.5, 7)             -- arrowhead: the tip's corner
-        stroke(2, 7, 7, 3.5)
-        local function tint(r, g, b)
-            for i = 1, #strokes do strokes[i]:SetVertexColor(r, g, b, 1) end
-        end
+        local glyphTex = btn:CreateTexture(nil, "OVERLAY")
+        glyphTex:SetAllPoints()
+        glyphTex:SetTexture("Interface\\AddOns\\EasyFind_GPS\\textures\\popout")
+        local function tint(r, g, b) glyphTex:SetVertexColor(r, g, b, 1) end
         tint(unpack(ns.TEXT_DIM))
         btn:SetScript("OnEnter", function() tint(1, 1, 1) end)
         btn:SetScript("OnLeave", function() tint(unpack(ns.TEXT_DIM)) end)
