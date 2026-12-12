@@ -2901,10 +2901,7 @@ local function StepRow(container, i)
         end
     end)
     row:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(self.text:GetText() or "")
-        GameTooltip:AddLine(L["GPS_STEP_TT"], 1, 1, 1, true)
-        GameTooltip:Show()
+        GPS.StepTip(self, "ANCHOR_RIGHT")
         -- A spell or an item pulses its own icon.
         if self.cast and self.cast:IsShown() and self.cast.pulse then self.cast.pulse:Play() end
         if self.learnID then self.drop:Show() end
@@ -2916,6 +2913,14 @@ local function StepRow(container, i)
     end)
     rows[i] = row
     return row
+end
+
+-- A step's hover: its words and what its clicks do.
+function GPS.StepTip(row, anchor)
+    GameTooltip:SetOwner(row, anchor)
+    GameTooltip:SetText(row.text:GetText() or "")
+    GameTooltip:AddLine(L["GPS_STEP_TT"], 1, 1, 1, true)
+    GameTooltip:Show()
 end
 
 -- A tip's click could be an accident: the stop is added only once
@@ -5106,12 +5111,45 @@ ShowGameMenu = function(owner, defs)
                 root:CreateButton(d.label, d.onClick)
             elseif d.kind == "submenu" then
                 AddRows(root:CreateButton(d.label), d.rows)
+            elseif d.kind == "avoid" then
+                GPS.MenuWells(root)
             end
         end
     end)
     return ok
 end
 GPS.ShowGameMenu = ShowGameMenu
+
+-- The ways left out, as wells atop the section's menu (2026-12-12): one row
+-- of ours, lent to the menu's frame while it is open and taken back after.
+function GPS.MenuWells(root)
+    local AvoidRow = ns.GPSAvoidRow
+    if not (AvoidRow and root.CreateFrame) then return end
+    local el = root:CreateFrame()
+    if not (el and el.AddInitializer and el.AddResetter) then return end
+    el:AddInitializer(function(frame)
+        local wells = GPS.menuWells
+        if not wells then
+            wells = AvoidRow.Create(UIParent, 24, 6)
+            GPS.menuWells = wells
+        end
+        wells:SetParent(frame)
+        wells:ClearAllPoints()
+        -- Centered: the menu widens its rows to its widest after this.
+        wells:SetPoint("CENTER", frame, "CENTER", 0, 0)
+        wells:Show()
+        wells:Refresh()
+        return wells:GetWidth(), wells:GetHeight() + 8
+    end)
+    -- The menu's frames are pooled: another menu's title must not wear them.
+    el:AddResetter(function()
+        local wells = GPS.menuWells
+        if not wells then return end
+        wells:Hide()
+        wells:SetParent(UIParent)
+    end)
+    root:CreateDivider()
+end
 
 local function HideMenus()
     if ns.HideTogglePopup then
@@ -5463,8 +5501,15 @@ local function DockLine(f, i)
         elseif IsShiftKeyDown() then GPS.GoToStep(self.index)
         else GPS.ShowStep(self.index) end
     end)
-    row:SetScript("OnEnter", function(self) Look.HoverLine(self, true) end)
-    row:SetScript("OnLeave", function(self) Look.HoverLine(self, false) end)
+    -- The tracker stands at the screen's right: its hint opens to the left.
+    row:SetScript("OnEnter", function(self)
+        Look.HoverLine(self, true)
+        if self.index then GPS.StepTip(self, "ANCHOR_LEFT") end
+    end)
+    row:SetScript("OnLeave", function(self)
+        Look.HoverLine(self, false)
+        GameTooltip_Hide()
+    end)
     -- A teleport's icon at the line's right edge, flush with the section's.
     row.cast = CastButton(row, -4)
     row.cast:SetSize(16, 16)
@@ -6500,6 +6545,8 @@ local function BuildDock()
             defs = defs or GPS.MenuRows(f)
             if ShowGameMenu(f, defs) then return end
             if not ns.ShowTogglePopup then return end
+            -- The wells ride on the game's menu alone.
+            if defs[1] and defs[1].kind == "avoid" then table.remove(defs, 1) end
             local cx, cy = GetCursorPosition()
             local scale = UIParent:GetEffectiveScale()
             menuAnchor:ClearAllPoints()
@@ -6741,24 +6788,10 @@ GPS.CheckFlyoutRow = CheckFlyoutRow   -- the arrow box's flyout (WorldPin)
 -- under a line, which steps the list shows (the next alone: the window's).
 function GPS.PlanningMenu(f)
     -- Listed on each open: a click redraws the flyout with its checks.
-    local function avoid()
-        local out = {}
-        for _, kind in ipairs(GPS.AvoidKinds()) do
-            if kind == "danger" then
-                -- No tooltip: it stood over the levels it opens (2026-12-07).
-                out[#out + 1] = { text = L["GPS_AVOID_DANGER"], submenu = function()
-                    return PickRows(GPS.DangerLevels(), GPS.DangerLevel(), GPS.SetDangerLevel)
-                end }
-            else
-                out[#out + 1] = CheckFlyoutRow(GPS.AvoidRow(kind))
-            end
-        end
-        return out
-    end
+    -- The ways left out are the wells': the surfaces' strips, the section's menu.
     return { kind = "submenu", label = L["GPS_PLANNING"], rows = function()
         local rows = { CheckFlyoutRow(GPS.AutoLearnRow()), CheckFlyoutRow(GPS.DetoursRow()),
-                       CheckFlyoutRow(GPS.OtherWaysRow()), { text = L["GPS_AVOID"], submenu = avoid },
-                       { isSeparator = true }, CheckFlyoutRow(GPS.HideDoneRow()) }
+                       CheckFlyoutRow(GPS.OtherWaysRow()), { isSeparator = true }, CheckFlyoutRow(GPS.HideDoneRow()) }
         if f and f.isPopout then rows[#rows + 1] = CheckFlyoutRow(GPS.NextOnlyRow()) end
         return rows
     end }
@@ -7030,6 +7063,8 @@ end
 function GPS.MenuRows(f)
     local defs = {}
     local route = Route()
+    -- The section has no strip of wells: its menu opens on them.
+    if f.docked or f.floating then defs[1] = { kind = "avoid" } end
     if f.docked then
         defs[#defs + 1] = { kind = "action", label = L["GPS_POPOUT"], onClick = function() GPS:Undock() GPS:TogglePopout(true) end }
         -- Closing the section ends the route with it.
