@@ -94,7 +94,7 @@ end
 
 local function AddDirections(root, questID)
     if not (questID and QL.IsOnQuest and QL.IsOnQuest(questID)) then return end
-    local dest = Destination(questID)
+    local dest = GPS.QuestStep(questID)
     if not dest then return end
     root:CreateDivider()
     root:CreateButton(L["GPS_MENU_EASYFIND_DIRECTIONS"], function() Navigate(dest) end)
@@ -393,8 +393,11 @@ do
             pressed = nil
             if button ~= "LeftButton" or QuestClicked() ~= questID then return end
             Utils.SafeAfter(0, function()
-                local dest = Destination(questID)
-                if not dest then return end
+                local dest = GPS.QuestStep(questID)
+                if not dest then
+                    if UIErrorsFrame then UIErrorsFrame:AddMessage(L["GPS_QUEST_NO_PLACE"], 1, 0.1, 0.1) end
+                    return
+                end
                 local map = WorldMapFrame
                 if not wasUp and map and map:IsShown() and not InCombatLockdown() then HideUIPanel(map) end
                 Navigate(dest)
@@ -403,6 +406,17 @@ do
     end)
     Utils.RegisterEventIfValid(clicks, "GLOBAL_MOUSE_DOWN")
     Utils.RegisterEventIfValid(clicks, "GLOBAL_MOUSE_UP")
+end
+
+-- The map's quest list says so on its hover, where the quest has a place.
+if hooksecurefunc and QuestMapLogTitleButton_OnEnter then
+    hooksecurefunc("QuestMapLogTitleButton_OnEnter", function(button)
+        local id = button and button.questID
+        if type(id) ~= "number" or GameTooltip:GetOwner() ~= button or not GPS.QuestStep(id) then return end
+        local green = GREEN_FONT_COLOR
+        GameTooltip:AddLine(L["GPS_ALT_CLICK_HINT"], green and green.r or 0.1, green and green.g or 1, green and green.b or 0.1)
+        GameTooltip:Show()
+    end)
 end
 
 -- ==== following quests ======================================================

@@ -22,7 +22,7 @@ local function Load(opts)
         IsComplete = function() return false end,
         GetTitleForQuestID = function(id) for _, q in ipairs(log) do if q.questID == id then return q.title end end end,
         GetQuestsOnMap = function(m) return onMap[m] end,
-        GetNextWaypoint = opts.noWaypoints and nil or function(id) if id == 102 then return 1436, 0.5, 0.5 end end,
+        GetNextWaypoint = not opts.noWaypoints and function(id) if id == 102 then return 1436, 0.5, 0.5 end end or nil,
     }
     local env = setmetatable({
         C_QuestLog = QL,
@@ -38,10 +38,19 @@ local function Load(opts)
         QuestMapFrame = opts.questLog,
         HideUIPanel = function(frame) frame.shown = false end,
         InCombatLockdown = function() return false end,
+        UIErrorsFrame = opts.errors,
+        hooksecurefunc = opts.hooks and function(name, fn) opts.hooks[name] = fn end,
+        QuestMapLogTitleButton_OnEnter = opts.hooks and function() end,
+        GameTooltip = opts.tooltip,
         QUESTS_LABEL = "Quests", QUEST_LOG = "Quest Log",
         EasyFind = { API = {
             RegisterAction = function(_, name, fn) actions[name] = fn end,
-            CallAction = function(_, _, dest) navigated[#navigated + 1] = dest return true end,
+            HasAction = function(id, name) return id == "questie" and (opts.questieActions or {})[name] ~= nil end,
+            CallAction = function(id, name, dest)
+                if id == "questie" then return opts.questieActions[name](dest) end
+                navigated[#navigated + 1] = dest
+                return true
+            end,
             RegisterSearchProvider = function(def) provider = def end,
             RefreshSearchProvider = function() end,
         } },
@@ -255,6 +264,59 @@ function tests.altClick_inClassicUIForeversLog_givesItsDirections()
     ns.SearchOpeners = { Replacement = function() return nil end }
     ns.press()
     H.assertEq(#navigated, 1, "its log off: a window of its own no longer counts")
+end
+
+-- On Forever the game places few quests: the click and the menu ask the
+-- Questie extension first, as following does (2026-12-12: "the quest
+-- ones here don't seem to work with alt+click").
+local QUESTIE_SPOT = { name = "Far Away: turn-in", mapID = 1440, x = 0.4, y = 0.6 }
+
+function tests.altClick_andTheMenu_takeQuestiesSpotFirst()
+    local log = Frame()
+    local opts = { alt = true, questLog = log, foci = { Frame({ questID = 102 }, Frame({}, log)) }, map = Map(true),
+                   questieActions = { questDestination = function(id) return id == 102 and QUESTIE_SPOT or nil end } }
+    local ns, menus, _, navigated = Load(opts)
+    ns.press()
+    H.assertEq(navigated[1].mapID, 1440, "Questie's spot, not the game's waypoint")
+    H.assertEq(navigated[1].questID, 102)
+    local root = Root()
+    menus.MENU_QUEST_MAP_LOG_TITLE({ questID = 102 }, root)
+    root.items[2].fn()
+    H.assertEq(navigated[2].mapID, 1440, "the menu's directions the same")
+end
+
+function tests.altClick_onAQuestWithNoPlace_saysSo()
+    local said = {}
+    local log = Frame()
+    local ns, _, _, navigated = Load({ alt = true, questLog = log, noWaypoints = true, questMap = {},
+                                       foci = { Frame({ questID = 102 }, Frame({}, log)) }, map = Map(true),
+                                       errors = { AddMessage = function(_, text) said[#said + 1] = text end } })
+    ns.press()
+    H.assertEq(#navigated, 0)
+    H.assertEq(said[1], "GPS_QUEST_NO_PLACE", "never a click that does nothing")
+end
+
+-- The quest list's hover says what an Alt-click does, where the quest has
+-- a place (2026-12-12: "can we add "Alt+click for GPS." hint").
+function tests.theQuestListsHover_saysAltClick_whereTheQuestHasAPlace()
+    local tip = { lines = {} }
+    function tip:GetOwner() return self.owner end
+    function tip:AddLine(text) self.lines[#self.lines + 1] = text end
+    function tip:Show() self.shows = (self.shows or 0) + 1 end
+    local hooks = {}
+    Load({ hooks = hooks, tooltip = tip, questMap = { [101] = 1429 }, noWaypoints = true })
+    local hover = hooks.QuestMapLogTitleButton_OnEnter
+    local placed, nowhere = { questID = 101 }, { questID = 102 }
+    tip.owner = placed
+    hover(placed)
+    H.assertEq(tip.lines[1], "GPS_ALT_CLICK_HINT")
+    H.assertEq(tip.shows, 1, "laid out again with the line")
+    tip.owner = nowhere
+    hover(nowhere)
+    H.assertEq(#tip.lines, 1, "no place known: no promise")
+    tip.owner = {}
+    hover(placed)
+    H.assertEq(#tip.lines, 1, "a tooltip it does not own is left alone")
 end
 
 function tests.aPlainClick_staysTheGames()
