@@ -22,13 +22,22 @@ local function fresh(opts)
         f.SetFrameStrata = function() end
         return f
     end
+    -- With an arrow to build (opts.aim), its frames take any other call.
+    local function Lenient(f)
+        if opts.aim and not getmetatable(f) then
+            setmetatable(f, { __index = function(_, k)
+                if type(k) == "string" and k:match("^%u") then return function() end end
+            end })
+        end
+        return f
+    end
     env.CreateFrame = function(kind, name)
-        local f = sized(H.newFrame())
+        local f = Lenient(sized(H.newFrame()))
         f.kind, f.name = kind, name
         f.RegisterForClicks = function() end
         f.SetHighlightTexture = function(_, tex) f.hilite = tex end
         f.CreateTexture = function()
-            local t = H.newFrame()
+            local t = Lenient(H.newFrame())
             t.SetTexture = function(_, tex) t.tex = tex end
             t.SetColorTexture = function(_, r, g, b, a) t.color = { r, g, b, a } end
             return t
@@ -115,9 +124,12 @@ local function fresh(opts)
         PlayerWorldPos = function() return player.ci, player.x, player.y end,
         WorldPos = function() return NPC_SPOT.ci, NPC_SPOT.wx, NPC_SPOT.wy end,
     }
+    local madePlates = {}
     ns.GPSWorldPin = {
-        NewPlate = function()
-            local p = sized(H.newFrame())
+        NewPlate = function(parent)
+            local p = Lenient(sized(H.newFrame()))
+            p.parent = parent
+            madePlates[#madePlates + 1] = p
             local text = H.newFrame()
             local shown = ""
             text.SetText = function(_, s) shown = s end
@@ -125,10 +137,18 @@ local function fresh(opts)
             -- Six pixels a letter; an icon in the text is not letters.
             text.GetStringWidth = function() return #(shown:gsub("|T.-|t ?", "")) * 6 end
             p.text = text
+            -- A theme's frame art past the pill's sides widens its hit rect.
+            local reach = opts.reach
+            if reach then p.GetHitRectInsets = function() return -reach[1], -reach[2], -reach[3], -reach[4] end end
             return p
         end,
+        Tint = function() end,
+        PlateLines = function() return "Step", nil, nil, nil end,
+        FillPlate = function() end,
     }
-    ns.GPSFollow = { Now = function() return nil end }
+    -- opts.aim: what the arrow follows (none: the arrow is never made).
+    ns.GPSFollow = { Now = function() return opts.aim end, Axes = function() return { 1, 0, 0, 1 } end }
+    env.GetPlayerFacing = function() return 0 end
     local menu = {}
     ns.ShowTogglePopup = function(name, anchor, defs) menu.name, menu.anchor, menu.defs = name, anchor, defs end
     local hint = {}
@@ -137,7 +157,7 @@ local function fresh(opts)
     H.loadModule("Arrow.lua", env, ns)
     local w = { Arrow = ns.GPSArrow, env = env, player = player, state = state, combat = combat, ticks = ticks, db = db,
                 menu = menu, frames = frames, tip = tip, hint = hint, cooldowns = cooldowns, units = units,
-                bags = bags, faces = faces }
+                bags = bags, faces = faces, plates = madePlates }
     function w.button(i)
         local name = "EasyFindGPSTargetPill" .. (i or 1)
         for _, f in ipairs(frames) do if f.name == name then return f end end
@@ -606,6 +626,45 @@ function tests.twoTargets_shareARow_eachItsOwnPill()
     single.Arrow.SetTargetPairs(true)
     H.assertEq(single.button(1).y, single.button(2).y, "on: paired at once")
     H.assertNil(single.db.gpsTargetPairs)
+end
+
+-- The Forever theme's metal band reaches past each pill: two pills 4 apart
+-- ran into each other (a player's picture, 2026-12-12). Their art is 4
+-- apart, rows too, and a name has 7 to its pill's sides.
+function tests.aPair_isSpacedByWhereItsArtEnds()
+    local w = fresh({ mark = 0, reach = { 4.25, 4.25, 4.25, 6 } })
+    w.state.route = nil
+    w.Arrow.SetTargets({ { name = "Ridgeshade Lurker", kind = "kill" }, { name = "Ukorsbane", kind = "kill" },
+                         { name = "Halikor", kind = "kill" } })
+    local a, b, c = w.button(1), w.button(2), w.button(3)
+    H.assertEq(a.y, b.y, "a pair")
+    local wa, wb = a:GetSize(), b:GetSize()
+    H.assertEq(wb, #"Ukorsbane" * 6 + 14, "the name, 7 to each side")
+    H.assertEq((b.x - wb / 2 - 4.25) - (a.x + wa / 2 + 4.25), 4, "their art 4 apart")
+    H.assertEq(c.y, a.y - (24 + 2 + 6 + 4.25), "the next row under the art")
+end
+
+-- Under the step's plate, the first row's art 4 under the plate's art.
+function tests.theFirstRow_sitsUnderThePlatesArt()
+    local w = fresh({ mark = 0, reach = { 4.25, 4.25, 4.25, 6 },
+                      aim = { ci = 1, px = 0, py = 0, tx = 10, ty = 10, straight = 14 } })
+    w.near()
+    w.Arrow:Refresh()
+    local arrow
+    for _, f in ipairs(w.frames) do if f.name == "EasyFindGPSArrow" then arrow = f end end
+    H.assertNotNil(arrow, "the arrow was made")
+    local plate
+    for _, f in ipairs(w.plates) do if f.parent == arrow then plate = f end end
+    H.assertNotNil(plate, "its plate")
+    for _, f in ipairs({ arrow, plate }) do
+        f.IsShown = function() return true end
+        f.GetEffectiveScale = function() return 1 end
+    end
+    arrow.GetCenter, arrow.GetBottom = function() return 500, 300 end, function() return 280 end
+    plate.GetCenter, plate.GetBottom = function() return 500, 260 end, function() return 250 end
+    w.state.route = nil
+    w.Arrow.SetTargets({ { name = "Ridgeshade Lurker", kind = "kill" }, { name = "Ukorsbane", kind = "kill" } })
+    H.assertEq(w.button(1).y, math.floor(250 - 6 - 4.25 + 0.5) - 4, "the plate's art 6 down, the row's 4.25 up, 4 between")
 end
 
 function tests.aPairTooWideForARow_takesTwo()

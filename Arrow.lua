@@ -289,8 +289,9 @@ function Arrow:Guiding() return frame ~= nil and frame:IsShown() end
 -- so a fight locks nothing of the arrow; in one they stay as they were.
 -- The bound key has a button of its own, never seen, that walks them all.
 local TARGET_YARDS, TARGET_EVERY, TARGET_MAX, ROW_H, ROW_GAP = 40, 0.5, 6, 24, 2
--- Two targets on a row: the gap between them, the widest pair.
-local PAIR_GAP, PAIR_MAX_W = 4, 380
+-- Two targets on a row: the gap between their frame art, the widest pair;
+-- a name's room to its pill's sides.
+local PAIR_GAP, PAIR_MAX_W, PILL_PAD = 4, 380, 7
 -- A thing to use as an icon: its side, the gap to the next, the bubble's rim.
 local ICON, ICON_GAP, ICON_PAD = 26, 4, 5
 local HILITE_PILL, HILITE_ICON = "Interface\\Buttons\\UI-Common-MouseHilight", "Interface\\Buttons\\ButtonHilight-Square"
@@ -497,8 +498,17 @@ local function Words(btn, label)
     if btn.label == label then return end
     btn.label = label
     btn.look.text:SetText(label)
-    btn.w = btn.look.text:GetStringWidth() + 20
+    btn.w = btn.look.text:GetStringWidth() + PILL_PAD * 2
     btn:SetSize(btn.w, ROW_H)
+end
+
+-- How far a pill's frame art reaches past its sides (the theme's metal
+-- band drawn outside it): the skin widens the hit rect to cover it.
+local function Reach(btn)
+    local look = btn.look
+    if not (look and look.GetHitRectInsets) then return 0, 0, 0, 0 end
+    local l, r, t, b = look:GetHitRectInsets()
+    return math.max(0, -(l or 0)), math.max(0, -(r or 0)), math.max(0, -(t or 0)), math.max(0, -(b or 0))
 end
 
 -- A tile's kind for its bar: an elite (rare, boss) gold, a creature to kill red, the rest green.
@@ -921,7 +931,11 @@ local function TargetPlace()
     local cx, bottom = under and under:GetCenter(), under and under:GetBottom()
     if cx and bottom then
         local s = under:GetEffectiveScale() / UIParent:GetEffectiveScale()
-        return math.floor(cx * s + 0.5), math.floor(bottom * s + 0.5) - 4
+        -- 4 between the plate's frame art and the first row's (the step's
+        -- band ran into the buttons under it, 2026-12-12).
+        local below = under.GetHitRectInsets and select(4, under:GetHitRectInsets()) or 0
+        local reach = math.max(0, -below) * s + (target.firstTop or 0)
+        return math.floor(cx * s + 0.5), math.floor(bottom * s - reach + 0.5) - 4
     end
     local db = DB()
     local pos = db and db.gpsArrowPos
@@ -1073,17 +1087,21 @@ TargetTick = function(fight)
         card.dx, card.x, card.y = nil, nil, nil
         card:Hide()
     end
+    -- Spaced by where their art ends: the metal band of two pills 4 apart
+    -- ran into each other (a player's picture, 2026-12-12).
     while i <= #rows do
         local a, b = target.btns[i], paired and i < #rows and target.btns[i + 1] or nil
-        if b and a.w + PAIR_GAP + b.w <= PAIR_MAX_W then
-            local half = (a.w + PAIR_GAP + b.w) / 2
+        local _, ar, at, ab = Reach(a)
+        local span = b and a.w + ar + PAIR_GAP + Reach(b) + b.w
+        if b and span <= PAIR_MAX_W then
+            local half = span / 2
             a.dx, a.dy, b.dx, b.dy = a.w / 2 - half, down, half - b.w / 2, down
             i = i + 2
         else
             a.dx, a.dy = 0, down
             i = i + 1
         end
-        down = down - (ROW_H + ROW_GAP)
+        down = down - (ROW_H + ROW_GAP + ab + at)
     end
     -- A guide's things to use, under the targets: the press uses the item,
     -- casts the spell or runs the macro.
@@ -1133,6 +1151,7 @@ TargetTick = function(fight)
         end
     end
     target.live = #rows + used
+    target.firstTop = #rows > 0 and select(3, Reach(target.btns[1])) or 0
     if target.live > 0 then PlaceStack(TargetPlace()) end
     for n = 1, #rows do target.btns[n]:Show() end
     for n = 1, used do target.useBtns[n]:Show() end
