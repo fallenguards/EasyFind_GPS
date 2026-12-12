@@ -35,10 +35,15 @@ local function Rows()
     local gpsSrc = source("GPS.lua")
     local gpsEnv = setmetatable({ L = L, Utils = Utils, ns = ns, DB = function() return db end, Refresh = function() end,
         Route = function() end, Reroute = function() end,
-        GPS = { CogMode = function() return "hover" end, ApplyCogs = function() end } }, { __index = env })
+        GAME_ART = {},
+        GPS = { CogMode = function() return "hover" end, ApplyCogs = function() end,
+            ThemeHasChrome = function() return false end, IsDocked = function() return false end } }, { __index = env })
     local rows = assert(load(slice(gpsSrc, "local TEXT_SIZES = ", "\n") .. "\n"
         .. slice(gpsSrc, "function GPS.Avoids()", "\n-- This character's slot")
-        .. slice(gpsSrc, "-- The ways of travel a route may avoid", "-- The menu row hiding the steps already done")
+        .. slice(gpsSrc, "local function PopoutStyle()", "\nlocal VisibleModules")
+        .. slice(gpsSrc, "-- The menu row for learning cheap flight points", "-- The ways of travel a route may avoid")
+        .. slice(gpsSrc, "-- The ways of travel a route may avoid", "-- A check row on the game's own menu")
+        .. slice(gpsSrc, "-- The pop-out's rim:", "-- The style flyout for the cog popup")
         .. slice(gpsSrc, "local OptionsPage = {}", "\n-- The extension: its tile opens")
         .. "\nreturn OptionsPage.Rows", "=GPS rows", "t", gpsEnv))()()
     return rows, db

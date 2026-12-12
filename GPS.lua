@@ -6803,37 +6803,61 @@ function GPS.PopoutRim()
     return rim
 end
 
--- The style flyout for the cog popup and the section's menu; border: the
--- window's border row, under the looks.
-function GPS.StyleMenu(border)
-    local function pick(style)
-        return function()
-            local db = DB()
-            if not db or PopoutStyle() == style then return end
-            HideMenus()
-            -- Swap the open window for the other look at the same spot.
-            local open, left, top = false, nil, nil
-            if popoutFrame and popoutFrame:IsShown() then open, left, top = true, popoutFrame:GetLeft(), popoutFrame:GetTop() end
-            if dockFrame and dockFrame.floating and dockFrame:IsShown() then open, left, top = true, dockFrame:GetLeft(), dockFrame:GetTop() end
-            db.gpsPopoutStyle = style
-            if open then
-                if popoutFrame then popoutFrame:Hide() end
-                if dockFrame and dockFrame.floating then dockFrame.floating = nil dockFrame:Hide() end
-                GPS:TogglePopout(true)
-                if left and top then
-                    local f = (style ~= "easyfind") and dockFrame or popoutFrame
-                    if f then
-                        f:ClearAllPoints()
-                        f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
-                        db.gpsPopout = { point = "TOPLEFT", relPoint = "BOTTOMLEFT", x = left, y = top }
-                    end
-                end
+GPS.LOOKS = { { "easyfind", "GPS_STYLE_EASYFIND" }, { "tracker", "GPS_STYLE_TRACKER" }, { "era", "GPS_STYLE_ERA" } }
+GPS.PopoutStyle = PopoutStyle
+
+-- The window's look, from its menu or the settings page: an open window
+-- swaps for the other look at the same spot.
+function GPS.SetPopoutStyle(style)
+    local db = DB()
+    if not db or PopoutStyle() == style then return end
+    local open, left, top = false, nil, nil
+    if popoutFrame and popoutFrame:IsShown() then open, left, top = true, popoutFrame:GetLeft(), popoutFrame:GetTop() end
+    if dockFrame and dockFrame.floating and dockFrame:IsShown() then open, left, top = true, dockFrame:GetLeft(), dockFrame:GetTop() end
+    db.gpsPopoutStyle = style
+    if open then
+        if popoutFrame then popoutFrame:Hide() end
+        if dockFrame and dockFrame.floating then dockFrame.floating = nil dockFrame:Hide() end
+        GPS:TogglePopout(true)
+        if left and top then
+            local f = (style ~= "easyfind") and dockFrame or popoutFrame
+            if f then
+                f:ClearAllPoints()
+                f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+                db.gpsPopout = { point = "TOPLEFT", relPoint = "BOTTOMLEFT", x = left, y = top }
             end
         end
     end
-    local looks = { { "easyfind", "GPS_STYLE_EASYFIND" }, { "tracker", "GPS_STYLE_TRACKER" }, { "era", "GPS_STYLE_ERA" } }
+end
+
+-- The window's border, from its menu or the settings page.
+function GPS.SetPopoutRim(rim)
+    local d = DB()
+    if not d then return end
+    d.gpsPopoutRim, d.gpsPopoutBorder = rim, nil
+    if popoutFrame then
+        popoutFrame:ApplyBorderShape()
+        popoutFrame:Render()
+    end
+end
+
+-- The borders this theme offers, the first the default; Off last.
+function GPS.PopoutRims()
+    local rims = { { "line", "GPS_BORDER_LINE" } }
+    if GPS.QuestRimOffered() then table.insert(rims, 1, { "quest", "GPS_BORDER_QUEST" }) end
+    if GPS.ThemeHasChrome() then table.insert(rims, 1, { "iron", "GPS_BORDER_IRON" }) end
+    return rims
+end
+
+-- The style flyout for the cog popup and the section's menu; border: the
+-- window's border row, under the looks.
+function GPS.StyleMenu(border)
     return { kind = "submenu", label = L["GPS_STYLE"], rows = function()
-        local rows = PickRows(looks, PopoutStyle(), function(style) pick(style)() end)
+        local rows = PickRows(GPS.LOOKS, PopoutStyle(), function(style)
+            if PopoutStyle() == style then return end
+            HideMenus()
+            GPS.SetPopoutStyle(style)
+        end)
         local db = DB()
         rows[#rows + 1] = { text = L["GPS_POPOUT_TEXT"], submenu = PickRows(TEXT_SIZES, db and db.gpsPopoutText or 1, function(v)
             if not db then return end
@@ -6843,18 +6867,10 @@ function GPS.StyleMenu(border)
         end) }
         if border then
             rows[#rows + 1] = { isSeparator = true }
-            local rims = { { "line", "GPS_BORDER_LINE" } }
-            if GPS.QuestRimOffered() then table.insert(rims, 1, { "quest", "GPS_BORDER_QUEST" }) end
-            if GPS.ThemeHasChrome() then table.insert(rims, 1, { "iron", "GPS_BORDER_IRON" }) end
+            local rims = GPS.PopoutRims()
             local function setRim(rim)
-                local d = DB()
-                if not d then return end
-                d.gpsPopoutRim, d.gpsPopoutBorder = rim, nil
                 HideMenus()
-                if popoutFrame then
-                    popoutFrame:ApplyBorderShape()
-                    popoutFrame:Render()
-                end
+                GPS.SetPopoutRim(rim)
             end
             local rim = GPS.PopoutRim()
             -- One border to have: on or off. More: a pick, Off among them.
@@ -7990,6 +8006,33 @@ do
                 Check("avoid_" .. kind, d.label, d.tooltip, d.get, d.set, Under(L["GPS_AVOID"], d.label))
             end
         end
+        -- What the menus also switch: every setting has its row here.
+        for _, pair in ipairs({ { "detours", GPS.DetoursRow }, { "otherWays", GPS.OtherWaysRow },
+                { "autoLearn", GPS.AutoLearnRow }, { "nextOnly", GPS.NextOnlyRow }, { "launch", GPS.LaunchRow },
+                { "snap", GPS.SnapRow } }) do
+            local d = pair[2]()
+            Check(pair[1], d.label, d.tooltip, d.get, d.set)
+        end
+        local looks = {}
+        for i, look in ipairs(GPS.LOOKS) do looks[i] = { label = L[look[2]], value = look[1] } end
+        Choice("style", L["GPS_STYLE"], nil, looks, "easyfind", GPS.PopoutStyle, GPS.SetPopoutStyle)
+        local rims = {}
+        for i, rim in ipairs(GPS.PopoutRims()) do rims[i] = { label = L[rim[2]], value = rim[1] } end
+        rims[#rims + 1] = { label = _G["OFF"] or L["GPS_BORDER_OFF"], value = "off" }
+        Choice("rim", L["GPS_SIZE_BORDER"], nil, rims, rims[1].value, GPS.PopoutRim, GPS.SetPopoutRim)
+        Check("arrowUnlocked", L["GPS_ARROW_LOCKED"], L["GPS_ARROW_LOCK_TT"],
+            function() local d = DB() return d ~= nil and d.gpsArrowUnlocked == true end,
+            function(on)
+                local Arrow = ns.GPSArrow
+                if Arrow and Arrow.SetUnlocked then return Arrow.SetUnlocked(on) end
+                local d = DB()
+                if d then d.gpsArrowUnlocked = on or nil end
+            end)
+        local Arrow = ns.GPSArrow
+        if Arrow then
+            Check("useIcons", L["GPS_USE_ICONS"], L["GPS_USE_ICONS_TT"], Arrow.UseIcons, Arrow.SetUseIcons)
+            Check("targetPairs", L["GPS_TARGET_PAIRS"], L["GPS_TARGET_PAIRS_TT"], Arrow.TargetPairs, Arrow.SetTargetPairs)
+        end
         return rows
     end
 
@@ -8056,12 +8099,19 @@ do
         Place("avoid_danger")
         Place("click")
         Place("arriveYards")
-        for _, key in ipairs({ "gpsDangerWarn", "gpsHearthTip", "gpsZoneSteps", "arriveAnyFloor", "autoFly", "gpsBoatAlert" }) do
+        for _, key in ipairs({ "gpsDangerWarn", "gpsHearthTip", "gpsZoneSteps", "arriveAnyFloor", "autoFly", "gpsBoatAlert",
+                "detours", "otherWays", "autoLearn" }) do
             Place(key)
+        end
+
+        -- The extension's key bindings, also in the game's key bindings.
+        local function Key(label, action)
+            if kit.GameKeybind then Put(kit.GameKeybind(page, label, action), -4) end
         end
 
         Section(QUESTS_LABEL or "Quests")
         Place("gpsFollowQuest")
+        Key(L["GPS_FOCUSED_QUEST_BIND"], "EASYFIND_GPS_FOCUSED_QUEST")
         Place("gpsQuestNext")
 
         Section(L["GPS_SEC_LINE"])
@@ -8118,14 +8168,18 @@ do
 
         Section(L["GPS_SEC_ARROW"])
         for _, key in ipairs({ "gpsTargetMark", "beacon", "beaconSize", "units" }) do Place(key) end
+        Key(L["GPS_TARGET_BIND"], "CLICK EasyFindGPSTarget:LeftButton")
         local lines = {}
         for i, line in ipairs(GPS.BOX_LINES) do lines[i] = line.key end
         Ticks(L["GPS_BOX_LINES"], lines)
-        for _, key in ipairs({ "gpsArrow", "gpsArrowBox", "plateBorder", "gpsBeaconRise", "gpsBeaconHeight" }) do Place(key) end
+        for _, key in ipairs({ "gpsArrow", "gpsArrowBox", "plateBorder", "gpsBeaconRise", "gpsBeaconHeight",
+                "arrowUnlocked", "useIcons", "targetPairs" }) do
+            Place(key)
+        end
 
         Section(L["GPS_SEC_WINDOW"])
-        for _, key in ipairs({ "textSize", "gpsCog" }) do Place(key) end
-        for _, key in ipairs({ "autoClose", "hideDone", "gpsRowButton" }) do Place(key) end
+        for _, key in ipairs({ "textSize", "gpsCog", "style", "rim" }) do Place(key) end
+        for _, key in ipairs({ "autoClose", "hideDone", "gpsRowButton", "nextOnly", "launch", "snap" }) do Place(key) end
     end
 end
 

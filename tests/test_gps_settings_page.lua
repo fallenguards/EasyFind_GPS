@@ -16,7 +16,8 @@ end
 local KEYS = { "avoid_taxi", "avoid_danger", "gpsDangerWarn", "gpsZoneSteps", "arriveAnyFloor", "autoFly", "click",
                "line", "miniLine", "miniDot", "gpsMinimap", "gpsDangerRed", "gpsClickPulse", "gpsArrow", "gpsArrowBox",
                "gpsBoxStep", "gpsBoxTotal", "plateBorder", "gpsTargetMark", "beacon", "units", "textSize", "gpsCog",
-               "autoClose", "hideDone", "gpsRowButton" }
+               "autoClose", "hideDone", "gpsRowButton", "detours", "otherWays", "autoLearn", "nextOnly", "launch",
+               "snap", "style", "rim", "arrowUnlocked", "useIcons", "targetPairs" }
 
 local function Build(kitHas)
     local src = Source()
@@ -32,7 +33,7 @@ local function Build(kitHas)
     for _, key in ipairs(KEYS) do
         rows[key] = { label = key, control = { kind = (key == "click" or key == "line" or key == "miniLine" or key == "miniDot"
             or key == "gpsTargetMark" or key == "beacon" or key == "units" or key == "textSize" or key == "gpsCog"
-            or key == "avoid_danger")
+            or key == "avoid_danger" or key == "style" or key == "rim")
             and "choice" or "check", get = function() return true end, set = function() end } }
     end
     rows.color_walk = { label = "Walk" }
@@ -44,6 +45,7 @@ local function Build(kitHas)
     if kitHas ~= false then
         kit.Section = function(_, title) return Frame("section", title) end
         kit.Checks = function(_, label, items) return Frame("checks", label, items) end
+        kit.GameKeybind = function(_, label, action) return Frame("key", label, action) end
     end
     local env = setmetatable({
         OptionsPage = {
@@ -112,10 +114,22 @@ function tests.inASection_theSwitchesComeAfterTheDropdowns()
             switched = nil
         elseif f.kind == "check" then
             switched = f.label
-        elseif f.kind == "choice" or f.kind == "checks" then
+        elseif f.kind == "choice" or f.kind == "checks" or f.kind == "key" then
             H.assertNil(switched, tostring(f.label) .. " stands under the switch " .. tostring(switched))
         end
     end
+end
+
+-- The extension's key bindings: a key row each, in the section of what it
+-- does; an EasyFind without the kit's key row leaves them out.
+function tests.theKeyBindings_haveKeyRows()
+    local keys = {}
+    for _, f in ipairs(Build()) do
+        if f.kind == "key" then keys[#keys + 1] = f.label .. "=" .. f.extra end
+    end
+    H.assertEq(table.concat(keys, ","), "GPS_FOCUSED_QUEST_BIND=EASYFIND_GPS_FOCUSED_QUEST,"
+        .. "GPS_TARGET_BIND=CLICK EasyFindGPSTarget:LeftButton")
+    for _, f in ipairs(Build(false)) do H.assertTrue(f.kind ~= "key", "no key row without the kit's") end
 end
 
 local pass, fail, failures = H.runSuite("GPSSettingsPage", tests)
