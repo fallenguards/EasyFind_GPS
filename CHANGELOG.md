@@ -4,6 +4,39 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.16.0] - 2026-12-11
+
+### Added
+- **Follow the quest you track**: a new setting, off until you turn it on. Set it to When no route is running and tracking a quest starts directions to it while no route is up. Set it to Always and directions stay on the quest you track, from login on and from one quest to the next. The map stays closed and the arrow leads
+- **Quest steps**: as each objective is done, directions go on to the next one, then to the turn-in
+- **Directions to focused quest**: a new key binding that starts directions to the quest you are tracking
+- **Quick avoid icons**: a row of icons for flight paths, boats, zeppelins, portals and dangerous areas, over the route in the GPS windows and at the top of the tracker section's right-click menu. A click switches whether routes use that way, and hovering one says what routes do with it
+- **Add > Route**: right-click any search result that has a place to add it to the running route, as the last stop or on the way, or to start a route there
+- **Boat and zeppelin alert**: while you wait at the dock on a route, a line on screen, a sound and a taskbar flash come about 30 seconds before the ride leaves
+- **Arrival distance**: a new setting for how close to the destination counts as arrived
+- **/gps with a zone and a name**: /gps Stranglethorn Vale 34.4 30.3 Weed Whacked gives directions to that spot in that zone, and /way does the same when no other addon uses it
+- **Flight map**: at a flight master, the route's next landing is ringed on the flight map when you take flights by hand
+- **Questie's map icons**: Alt-click one for directions to its quest (with EasyFind: Questie Extension 1.6.0)
+- **Alt+click for GPS**: the quest log's tooltips, and Questie's map icon tooltips with EasyFind: Questie Extension 1.6.0, say so when the quest has a place to go
+
+### Changed
+- **Swims**: a long swim is a step of its own, starting at the water's edge
+- **Walk steps**: a zone crossed on the way is named, and a walk after a lift starts in the zone the lift lands in
+- **New routes**: a route shows once its whole way is worked out, on a new search and after a setting change. Until then the old route and its line go away and the GPS windows and the tracker read Finding a way to the place
+- **Steps in the tracker**: hovering one says what a click, Shift-click and right-click do, as on the map
+- **Reporting a route**: the line at the foot of the map's GPS page asks where a route went wrong. The Exp labels are gone
+- **Route planning menu**: the Avoid list is gone from the right-click menus, now that the icons do the same. Teleports and jumps down ledges stay in the GPS settings
+
+### Fixed
+- **Keep to the roads**: the line on the map follows the road instead of cutting across open ground
+- **Recent searches**: picking one keeps its results open. They closed as soon as the pointer left them
+- **Quest icons**: the "?" on quest rows and at a route's end sits in the middle of its circle instead of off to the right
+- **Alt-click on quests**: in the tracker and the quest log, directions come from EasyFind: Questie Extension first, as when following a quest, then from the game. A quest with no known place says so instead of doing nothing
+- **Avoid icon tooltips**: the tooltip of an icon you click closes when the window folds to find the new route, instead of staying on screen
+- **Pop-out icon**: drawn clean and centered
+
+---
+
 ## [1.15.1] - 2026-12-10
 
 ### Fixed

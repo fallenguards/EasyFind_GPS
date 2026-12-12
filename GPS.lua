@@ -8132,7 +8132,7 @@ end
 -- The extension: its tile opens the map's GPS page or the window, by the
 -- menu's choice, and closes it the way it opened.
 -- The release its What's New tells of: raised with each release that has news.
-GPS.WHATSNEW_VERSION = "1.14.0"
+GPS.WHATSNEW_VERSION = "1.16.0"
 EasyFind.API.RegisterExtension({
     id = "gps", name = L["APP_GPS"], description = L["APP_DESC_GPS"],
     icon = GPS.ICON_TEX,
