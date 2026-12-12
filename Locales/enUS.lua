@@ -4,8 +4,7 @@ local ns = EasyFind and EasyFind._ns
 local L = ns and ns.L
 if not L then return end
 
-L["GPS_EXP_TT"]                         = "GPS is still being built: routes and times can be off. Please give feedback as you encounter issues."
-L["GPS_EXP_NOTE"]                       = "GPS is still being built: routes and times can be off. Click to tell me where it goes wrong."
+L["GPS_REPORT_NOTE"]                    = "Something off with a route? Click to tell me where it goes wrong."
 L["GPS_TAB_TT"]                         = "Directions to a zone or point of interest, one step at a time."
 L["GPS_EMPTY"]                          = "No route yet. Right-click a zone or point of interest in the results to navigate there."
 L["GPS_TO_ETA_FMT"]                     = "To %s: %s"

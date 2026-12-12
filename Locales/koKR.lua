@@ -3,7 +3,6 @@ local ns = EasyFind and EasyFind._ns
 local L = ns and ns.L
 if not L then return end
 
-L["GPS_EXP_TT"]                         = "GPS는 아직 개발 중입니다. 경로와 시간이 틀릴 수 있습니다. 잘못된 곳을 알려 주세요."
 L["GPS_TAB_TT"]                         = "지역이나 관심 지점까지의 경로를 한 단계씩 안내합니다."
 L["GPS_EMPTY"]                          = "아직 경로가 없습니다. 결과에서 지역이나 관심 지점을 우클릭하여 그곳으로 길찾기를 시작하세요."
 L["GPS_STEP_TRAVEL_FMT"]                = "%s(으)로 이동"
@@ -282,7 +281,7 @@ L["GPS_SLASH_USAGE"]                     = "/gps 45.2 60.1: 열려 있는 지도
 L["GPS_COG"]                             = "설정 톱니바퀴"
 L["GPS_COG_HOVER"]                       = "마우스를 올리면"
 L["GPS_COG_TT"]                          = "팝아웃 창의 톱니바퀴로 메뉴를 엽니다. 오른쪽 클릭으로도 열립니다."
-L["GPS_EXP_NOTE"]                        = "GPS는 아직 만드는 중입니다: 경로와 시간이 틀릴 수 있습니다. 어디가 잘못됐는지 클릭해서 알려 주세요."
+L["GPS_REPORT_NOTE"]                    = "경로가 이상한가요? 어디가 잘못됐는지 클릭해서 알려 주세요."
 L["GPS_MAP_POINT_FMT"]                   = "%s %.1f, %.1f"
 L["GPS_CLICK_PULSE"]                    = "클릭한 단계 깜박임"
 L["GPS_CLICK_PULSE_TT"]                 = "단계 번호를 클릭하면 지도 위의 표시가 몇 번 커졌다가 돌아옵니다."

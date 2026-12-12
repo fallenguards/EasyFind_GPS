@@ -3,7 +3,6 @@ local ns = EasyFind and EasyFind._ns
 local L = ns and ns.L
 if not L then return end
 
-L["GPS_EXP_TT"]                         = "El GPS aún está en desarrollo: las rutas y los tiempos pueden fallar. Dinos dónde falla."
 L["GPS_TAB_TT"]                         = "Indicaciones hasta una zona o un punto de interés, paso a paso."
 L["GPS_EMPTY"]                          = "Aún no hay ruta. Haz clic derecho en una zona o punto de interés de los resultados para navegar hasta allí."
 L["GPS_STEP_TRAVEL_FMT"]                = "Viaja a %s"
@@ -282,7 +281,7 @@ L["GPS_SLASH_USAGE"]                     = "/gps 45.2 60.1 da indicaciones hasta
 L["GPS_COG"]                             = "Engranaje de ajustes"
 L["GPS_COG_HOVER"]                       = "Al pasar el cursor"
 L["GPS_COG_TT"]                          = "Un engranaje en las ventanas emergentes que abre su menú. Un clic derecho también lo abre."
-L["GPS_EXP_NOTE"]                        = "El GPS aún está en construcción: las rutas y los tiempos pueden fallar. Haz clic para contarme dónde se equivoca."
+L["GPS_REPORT_NOTE"]                    = "¿Algo falla en una ruta? Haz clic para contarme dónde se equivoca."
 L["GPS_MAP_POINT_FMT"]                   = "%s %.1f, %.1f"
 L["GPS_CLICK_PULSE"]                    = "Latido del paso pulsado"
 L["GPS_CLICK_PULSE_TT"]                 = "La marca de un paso en el mapa crece y se asienta unas veces al hacer clic en su número."

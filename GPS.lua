@@ -4592,25 +4592,23 @@ local function BuildPage(frame)
     frame.headRule = Rule(frame)
     frame.headRule:SetPoint("TOP", frame.clearBtn, "BOTTOM", 0, -4)
     frame.headRule:Hide()
-    -- At its foot, under a rule: GPS is experimental and where to say so.
+    -- At its foot, under a rule: where to say a route is off.
     local note = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     frame.note = note
-    local exp = ns.CreateFeatureTag(frame, "exp", L["TAG_EXP_TITLE"], L["GPS_EXP_TT"])
-    note:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 12 + exp:GetWidth() + 6, 10)
+    note:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 12, 10)
     note:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 10)
     note:SetJustifyH("LEFT")
-    note:SetText(L["GPS_EXP_NOTE"])
+    note:SetText(L["GPS_REPORT_NOTE"])
     GPS.Inked(frame, function(ink) note:SetTextColor(unpack(ink.dim)) end)
     note._efOwnColor = true
-    exp:SetPoint("TOPRIGHT", note, "TOPLEFT", -6, 1)
-    -- The note's click, as its badge's: the bug report form.
+    -- Its click: the bug report form.
     local noteBtn = CreateFrame("Button", nil, frame)
     noteBtn:SetAllPoints(note)
     noteBtn:SetScript("OnClick", function() if EasyFind.OpenBugReport then EasyFind:OpenBugReport() end end)
     noteBtn:SetScript("OnEnter", function() note:SetTextColor(unpack(GPS.Ink(frame).hover)) end)
     noteBtn:SetScript("OnLeave", function() note:SetTextColor(unpack(GPS.Ink(frame).dim)) end)
     frame.footRule = Rule(frame)
-    frame.footRule:SetPoint("BOTTOM", exp, "TOP", 0, 7)
+    frame.footRule:SetPoint("BOTTOM", note, "TOP", 0, 7)
 end
 
 if ns.MapTab and ns.MapTab.RegisterPage then
@@ -6426,10 +6424,6 @@ local function BuildDock()
     header:SetText(L["APP_GPS"])
     header:SetTextColor(1, 0.82, 0)
     f.header = header
-    -- The tag rides the name's top right corner, above the search box's
-    -- magnifier that follows the name.
-    local exp = ns.CreateFeatureTag(head, "exp", L["TAG_EXP_TITLE"], L["GPS_EXP_TT"], true)
-    exp:SetPoint("BOTTOMLEFT", header, "LEFT", (header:GetStringWidth() or 0) - 7, 7)
 
     -- The fold button as the tracker's own section headers place theirs.
     local fold = CreateFrame("Button", nil, head)
@@ -8158,7 +8152,7 @@ end
 GPS.WHATSNEW_VERSION = "1.14.0"
 EasyFind.API.RegisterExtension({
     id = "gps", name = L["APP_GPS"], description = L["APP_DESC_GPS"],
-    icon = GPS.ICON_TEX, experimental = L["GPS_EXP_TT"],
+    icon = GPS.ICON_TEX,
     whatsNew = { version = GPS.WHATSNEW_VERSION, title = "EasyFind: GPS Navigation Extension", text = L["GPS_WHATSNEW"] },
     open = function() GPS:Launch() end,
     isOpen = function()

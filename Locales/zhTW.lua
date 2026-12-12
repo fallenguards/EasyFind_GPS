@@ -3,7 +3,6 @@ local ns = EasyFind and EasyFind._ns
 local L = ns and ns.L
 if not L then return end
 
-L["GPS_EXP_TT"]                         = "GPS 仍在開發中：路線和時間可能不準。請告訴我們哪裡出了問題。"
 L["GPS_TAB_TT"]                         = "前往區域或興趣點的分步路線。"
 L["GPS_EMPTY"]                          = "還沒有路線。在結果中右鍵點擊區域或興趣點，即可導航到那裡。"
 L["GPS_STEP_TRAVEL_FMT"]                = "前往 %s"
@@ -282,7 +281,7 @@ L["GPS_SLASH_USAGE"]                     = "/gps 45.2 60.1:指引前往已開啟
 L["GPS_COG"]                             = "設定齒輪"
 L["GPS_COG_HOVER"]                       = "懸停時"
 L["GPS_COG_TT"]                          = "彈出視窗上的齒輪，用於開啟其選單。右鍵點擊也可以開啟。"
-L["GPS_EXP_NOTE"]                        = "GPS仍在建置中：路線和時間可能有誤。點擊告訴我哪裡出了錯。"
+L["GPS_REPORT_NOTE"]                    = "路線有問題？點擊告訴我哪裡出了錯。"
 L["GPS_MAP_POINT_FMT"]                   = "%s %.1f, %.1f"
 L["GPS_CLICK_PULSE"]                    = "點擊步驟時閃動"
 L["GPS_CLICK_PULSE_TT"]                 = "點擊步驟編號時，它在地圖上的標記會放大回落幾次。"
