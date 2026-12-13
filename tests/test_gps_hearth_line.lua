@@ -22,7 +22,8 @@ end
 local function Load(opts)
     local src = Source()
     local db = opts.db or {}
-    local GPS = { Avoids = function() return {} end, AnySurfaceVisible = function() return true end }
+    local GPS = { Avoids = function() return {} end, AnySurfaceVisible = function() return true end,
+                  HasDungeonTeleports = function() return false end }
     function GPS:BuildStops(_, _, avoid)
         if avoid and avoid.hearth == false then
             return { { kind = "teleport", spellID = 8690, abilityName = "Hearthstone" }, { kind = "travel" } }, opts.hearth

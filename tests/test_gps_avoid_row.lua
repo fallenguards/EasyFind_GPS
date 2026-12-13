@@ -34,7 +34,9 @@ local function Widget()
     end })
 end
 
-local function Load(kinds)
+-- opts.owns: the character has a teleport; opts.dungeon: a dungeon's too.
+local function Load(kinds, opts)
+    opts = opts or {}
     local env = H.newEnv()
     local ns = H.newNs(env)
     env.EasyFind._ns = ns
@@ -58,7 +60,15 @@ local function Load(kinds)
         DangerLevel = function() return st.level end,
         DangerLevels = function() return ns.GPS.DANGER_LEVELS end,
         SetDangerLevel = function(level) st.level = level end,
+        TELEPORT_LEVELS = { { "all", "GPS_TELEPORTS_ALL" }, { "some", "GPS_TELEPORTS_SOME" }, { "none", "GPS_TELEPORTS_NONE" } },
+        DUNGEON_SAVE = 120,
+        HasDungeonTeleports = function() return opts.dungeon or false end,
+        TeleportLevel = function() return st.tlevel end,
+        SetTeleportLevel = function(level) st.tlevel = level end,
+        TeleportsWhat = function() return opts.dungeon and "GPS_TELEPORTS_WHAT_DUNGEON" or "GPS_TELEPORTS_WHAT" end,
     }
+    st.tlevel = "some"
+    ns.GPSRoute = { OwnsTeleport = function() return opts.owns or false end }
     H.loadModule("AvoidRow.lua", env, ns)
     return ns.GPSAvoidRow, st
 end
@@ -76,7 +86,7 @@ local tests = {}
 function tests.theRow_holdsTheFiveWays_inTheMenusOrder()
     local AvoidRow = Load(ALL)
     local row = AvoidRow.Create(Widget(), 24, 6)
-    H.assertEq(Kinds(row), "taxi,boat,zeppelin,portal,danger", "teleports and jumps stay in the menu")
+    H.assertEq(Kinds(row), "taxi,boat,zeppelin,portal,danger", "no teleport of its own: no well; jumps stay in the menu")
     H.assertEq(row.w, 5 * 24 + 4 * 6, "as wide as its wells")
     H.assertEq(row.wells[3].x, 2 * 30, "each a well and a gap on")
     H.assertEq(row.wells[3].glyph.icon, "atlas:Vehicle-Air-Horde", "the zeppelin is the map's own")
@@ -185,7 +195,7 @@ function tests.aSwitchFlippedElsewhere_repaintsEveryRow()
     H.assertTrue(page.wells[1].slash.shown and window.wells[1].slash.shown)
     local gps = Read("GPS.lua")
     local _, calls = gps:gsub("if ns%.GPSAvoidRow then ns%.GPSAvoidRow%.Refresh%(%) end", "")
-    H.assertEq(calls, 2, "the menu's switches and the danger level repaint the rows")
+    H.assertEq(calls, 3, "the menu's switches, the danger level and the teleport level repaint the rows")
 end
 
 function tests.theRow_isOnThePageAndInTheWindowsStrip()
@@ -217,6 +227,50 @@ function tests.thePage_keepsTheTabsCog_itsBarUnderIt()
         "the cog opens the page's own menu")
     H.assertTrue(gps:find('bar:SetPoint("TOPLEFT", panel, "TOPRIGHT", panel.barGap or 8, 2 - (ns.MapTab.PAGE_STRIP or 0))', 1, true) ~= nil,
         "as long as the map search's own bar")
+end
+
+-- Teleports in the row (2026-12-13): a well only for a character with one;
+-- a switch, or with a dungeon's teleport (8 h cooldown) three levels.
+local BLINK, KEYSTONE = "Interface\\Icons\\Spell_Arcane_Blink", "Interface\\Icons\\INV_Relics_Hourglass"
+
+function tests.theTeleportsWell_onlyForACharacterWithOne()
+    H.assertEq(Kinds(Load(ALL, { owns = true }).Create(Widget(), 24, 6)), "taxi,boat,zeppelin,portal,teleports,danger")
+    H.assertEq(Kinds(Load(ALL, { owns = false, dungeon = false }).Create(Widget(), 24, 6)), "taxi,boat,zeppelin,portal,danger")
+end
+
+function tests.theTeleportsWell_withoutADungeonTeleport_isOneSwitch()
+    local AvoidRow, st = Load(ALL, { owns = true })
+    local well = AvoidRow.Create(Widget(), 24, 6).wells[5]
+    H.assertEq(well.glyph.icon.file, BLINK)
+    H.assertFalse(well.slash.shown)
+    well.onOnEnter(well)
+    H.assertEq(st.tip[1], "GPS_AVOID_TELEPORTS")
+    H.assertEq(st.tip[2], "GPS_WELL_USED\nGPS_TELEPORTS_WHAT", "what routes do, then what counts as one")
+    well.onOnClick(well)
+    H.assertEq(st.avoid.teleports, true, "the one switch, no levels")
+    H.assertEq(st.tlevel, "some", "the levels untouched")
+    H.assertTrue(well.slash.shown)
+end
+
+function tests.theTeleportsWell_withADungeonTeleport_stepsThroughThreeLevels()
+    local AvoidRow, st = Load(ALL, { owns = true, dungeon = true })
+    local well = AvoidRow.Create(Widget(), 24, 6).wells[5]
+    H.assertEq(well.glyph.icon.file, BLINK, "all but dungeon teleports, the default: the plain glyph, lit")
+    H.assertFalse(well.slash.shown)
+    well.onOnEnter(well)
+    H.assertEq(st.tip[2], "GPS_WELL_TELEPORTS_SOME\nGPS_TELEPORTS_WHAT_DUNGEON")
+    well.onOnClick(well)
+    H.assertEq(st.tlevel, "none")
+    H.assertTrue(well.slash.shown, "none: slashed")
+    well.onOnEnter(well)
+    H.assertEq(st.tip[2], "GPS_WELL_TELEPORTS_NONE\nGPS_TELEPORTS_WHAT_DUNGEON")
+    well.onOnClick(well)
+    H.assertEq(st.tlevel, "all")
+    H.assertEq(well.glyph.icon.file, KEYSTONE, "every teleport: the keystone")
+    H.assertFalse(well.slash.shown)
+    well.onOnClick(well)
+    H.assertEq(st.tlevel, "some", "round again")
+    H.assertNil(st.avoid.teleports, "never the one switch")
 end
 
 local pass, fail, failures = H.runSuite("GPSAvoidRow", tests)

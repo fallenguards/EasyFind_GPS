@@ -23,7 +23,8 @@ end
 local function Load()
     local src = Source()
     local t = { calls = {} }
-    local GPS = { Avoids = function() return {} end, AnySurfaceVisible = function() return true end }
+    local GPS = { Avoids = function() return {} end, AnySurfaceVisible = function() return true end,
+                  HasDungeonTeleports = function() return false end }
     function GPS:BuildStops(_, via, avoid, quick)
         t.calls[#t.calls + 1] = { via = via, quick = quick }
         local total = via and 2200 or 1700

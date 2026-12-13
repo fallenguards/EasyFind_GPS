@@ -135,7 +135,7 @@ end
 -- The ways left out as one word (a route's own set, else the switches): a
 -- route keeps the word it was planned under, and one planned under another
 -- is planned again (kept through a reload from before a flip, 2026-11-23).
-GPS.AVOID_ORDER = { "taxi", "boat", "zeppelin", "portal", "hearth", "teleports", "danger", "offroad", "jumps" }
+GPS.AVOID_ORDER = { "taxi", "boat", "zeppelin", "portal", "hearth", "teleports", "dungeon", "danger", "offroad", "jumps" }
 function GPS.AvoidKey(own)
     local avoid = own or GPS.Avoids()
     local key = ""
@@ -2306,6 +2306,18 @@ local function OtherWays(route)
             ways[#ways + 1] = { way = "hearth", name = name, total = total, avoid = avoid, base = shown }
         end
     end
+    -- A dungeon's teleport, held back from the route by its 8 h cooldown:
+    -- offered as the hearthstone is when it saves DUNGEON_SAVE or more.
+    if offer and not route.dungeonSeen and GPS.HasDungeonTeleports() and GPS.TeleportLevel(base) == "some" then
+        local avoid = {}
+        for k, v in pairs(base) do avoid[k] = v end
+        avoid.dungeon = false
+        local steps, total = GPS:BuildStops(route, route.via, avoid, true)
+        local name = steps and GPS.UsesDungeon(steps)
+        if name and total and shown and total <= shown - GPS.DUNGEON_SAVE then
+            ways[#ways + 1] = { way = "dungeon", name = name, total = total, avoid = avoid, base = shown }
+        end
+    end
     -- Through the creatures the danger setting walks around, and off the
     -- roads: offered when that gets there sooner (2026-11-30: "You can cut
     -- through some mobs to save x time").
@@ -2361,6 +2373,27 @@ function GPS.UsesHearth(steps)
         if s.kind == "teleport" then
             for _, a in ipairs(abilities) do
                 if a.bind and a.id == s.spellID then
+                    local name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(a.id)
+                    return name or s.abilityName or a.n
+                end
+            end
+        end
+    end
+    return nil
+end
+
+GPS.DUNGEON_SAVE = 120
+
+-- The name of the dungeon's teleport these steps use, or nil.
+function GPS.UsesDungeon(steps)
+    local abilities = ns.GPSData and ns.GPSData.abilities or {}
+    local IsDungeon = ns.GPSRoute and ns.GPSRoute.IsDungeon
+    if not IsDungeon then return nil end
+    for i = 1, steps and #steps or 0 do
+        local s = steps[i]
+        if s.kind == "teleport" and s.spellID then
+            for _, a in ipairs(abilities) do
+                if a.id == s.spellID and IsDungeon(a) then
                     local name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(a.id)
                     return name or s.abilityName or a.n
                 end
@@ -3117,10 +3150,11 @@ local function AdviceLines(route)
         -- Against the route planned as the way was (other.base), both as
         -- planned: the header runs at the pace seen, a planned total never.
         local more = other.total - (other.base or route.total or other.total)
-        if other.way == "hearth" then
-            if not route.hearthSeen then
+        if other.way == "hearth" or other.way == "dungeon" then
+            local seen = other.way .. "Seen"
+            if not route[seen] then
                 out[#out + 1] = { text = sformat(L["GPS_HEARTH_WAY_FMT"], other.name, EtaText(-more)), other = other,
-                                  dismiss = "hearthSeen" }
+                                  dismiss = seen }
             end
         elseif other.way == "flightsync" then
             -- Checked as drawn: gone once the route flies or a map was opened there.
@@ -4899,7 +4933,9 @@ GPS.AVOID_ON = { danger = true }   -- avoided until turned off: saved only as fa
 function GPS.AvoidRow(kind)
     local key = "GPS_AVOID_" .. kind:upper()
     local default = GPS.AVOID_ON[kind] or false
-    return { kind = "check", label = L[key], tooltip = AVOID_OWN_TIP[kind] and L[key .. "_TT"] or L["GPS_AVOID_TT"],
+    local tooltip = AVOID_OWN_TIP[kind] and L[key .. "_TT"] or L["GPS_AVOID_TT"]
+    if kind == "teleports" then tooltip = tooltip .. "\n" .. GPS.TeleportsWhat() end
+    return { kind = "check", label = L[key], tooltip = tooltip,
         get = function()
             local avoid = GPS.Avoids()
             local on = avoid and avoid[kind]
@@ -4947,6 +4983,44 @@ function GPS.SetDangerLevel(level)
     if level == "roads" then d.gpsAvoid.offroad = true else d.gpsAvoid.offroad = nil end
     local route = Route()
     if route and route.wayAvoid then route.wayAvoid.danger, route.wayAvoid.offroad = d.gpsAvoid.danger, d.gpsAvoid.offroad end
+    GPS.PlanAgain()
+    if ns.GPSAvoidRow then ns.GPSAvoidRow.Refresh() end
+end
+
+-- Teleports as one setting for a character with a dungeon's teleport (8 h
+-- cooldown, 2026-12-13): every one; all but those, offered under the
+-- route when faster as the hearthstone is (the default); none. Any other
+-- character keeps the one Teleports switch.
+GPS.TELEPORT_LEVELS = { { "all", "GPS_TELEPORTS_ALL" }, { "some", "GPS_TELEPORTS_SOME" }, { "none", "GPS_TELEPORTS_NONE" } }
+
+function GPS.HasDungeonTeleports()
+    return ns.GPSRoute and ns.GPSRoute.HasDungeon and ns.GPSRoute.HasDungeon(ns.GPSData) or false
+end
+
+-- What counts as a teleport, for the tooltips.
+function GPS.TeleportsWhat()
+    return L[GPS.HasDungeonTeleports() and "GPS_TELEPORTS_WHAT_DUNGEON" or "GPS_TELEPORTS_WHAT"]
+end
+
+function GPS.TeleportLevel(avoid)
+    avoid = avoid or GPS.Avoids() or {}
+    if avoid.teleports == true then return "none" end
+    if avoid.dungeon == false then return "all" end
+    return "some"
+end
+
+function GPS.SetTeleportLevel(level)
+    local d = DB()
+    if not d then return end
+    d.gpsAvoid = GPS.Avoids() or {}
+    if level == "none" then d.gpsAvoid.teleports = true else d.gpsAvoid.teleports = nil end
+    if level == "all" then
+        d.gpsAvoid.dungeon = false
+    elseif level == "some" then
+        d.gpsAvoid.dungeon = nil
+    end
+    local route = Route()
+    if route and route.wayAvoid then route.wayAvoid.teleports, route.wayAvoid.dungeon = d.gpsAvoid.teleports, d.gpsAvoid.dungeon end
     GPS.PlanAgain()
     if ns.GPSAvoidRow then ns.GPSAvoidRow.Refresh() end
 end
@@ -8053,6 +8127,13 @@ do
                 Add("avoid_danger", L["GPS_AVOID_DANGER"], Under(L["GPS_AVOID"], L["GPS_AVOID_DANGER"]),
                     { kind = "choice", tooltip = L["GPS_AVOID_DANGER_TT"], choices = choices, default = "above",
                       get = function() return GPS.DangerLevel() end, set = GPS.SetDangerLevel })
+            elseif kind == "teleports" and GPS.HasDungeonTeleports() then
+                local choices = {}
+                for _, level in ipairs(GPS.TELEPORT_LEVELS) do choices[#choices + 1] = { label = L[level[2]], value = level[1] } end
+                Add("avoid_teleports", L["GPS_AVOID_TELEPORTS"], Under(L["GPS_AVOID"], L["GPS_AVOID_TELEPORTS"]),
+                    { kind = "choice", tooltip = sformat(L["GPS_TELEPORTS_TT"], GPS.DUNGEON_SAVE / 60) .. "\n" .. GPS.TeleportsWhat(),
+                      choices = choices, default = "some",
+                      get = function() return GPS.TeleportLevel() end, set = GPS.SetTeleportLevel })
             else
                 local d = GPS.AvoidRow(kind)
                 Check("avoid_" .. kind, d.label, d.tooltip, d.get, d.set, Under(L["GPS_AVOID"], d.label))
@@ -8146,11 +8227,13 @@ do
         Section(L["GPS_SEC_ROUTES"])
         local avoid = {}
         for _, kind in ipairs(OptionsPage.AvoidKinds()) do
-            if kind ~= "danger" then avoid[#avoid + 1] = "avoid_" .. kind end
+            local choice = kind == "danger" or kind == "teleports" and GPS.HasDungeonTeleports()
+            if not choice then avoid[#avoid + 1] = "avoid_" .. kind end
         end
         -- In a section: its dropdowns together, then its switches.
         Ticks(L["GPS_AVOID"], avoid, L["GPS_AVOID_TT"])
         Place("avoid_danger")
+        Place("avoid_teleports")
         Place("click")
         Place("arriveYards")
         for _, key in ipairs({ "gpsDangerWarn", "gpsHearthTip", "gpsZoneSteps", "arriveAnyFloor", "autoFly", "gpsBoatAlert",

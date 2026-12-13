@@ -103,6 +103,7 @@ local function OtherWays(totals)
         return { {} }, totals.shown
     end
     GPS.UsesHearth = function() return nil end
+    GPS.HasDungeonTeleports = function() return false end
     GPS.Avoids = function() return nil end
     local chunk = Cut(src, "local OTHER_WAYS = 2", "\n-- The name of the hearthstone") .. "\nreturn OtherWays"
     return assert(load(chunk, "=GPS.lua other ways", "t", env))()
@@ -148,6 +149,7 @@ local function AvoidedWays(totals)
         return { { kind = "travel" } }, totals.shown
     end
     GPS.UsesHearth = function() return nil end
+    GPS.HasDungeonTeleports = function() return false end
     GPS.Avoids = function() return nil end
     local chunk = Cut(src, "local OTHER_WAYS = 2", "\n-- The name of the hearthstone") .. "\nreturn OtherWays"
     return assert(load(chunk, "=GPS.lua other ways", "t", env))()

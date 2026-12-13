@@ -34,9 +34,11 @@ local AVOID_KIND = { taxi = "taxi", boat = "boat", ferry = "boat", zeppelin = "z
                      portal = "portal", tram = "portal", teleport = "teleport" }
 Route.AVOID_KIND = AVOID_KIND
 -- Avoided until the player turns it off: the hearthstone is never the
--- route's own way, a line under it offers it when faster (2026-12-05).
-local AVOID_ON = { hearth = true }
+-- route's own way, a line under it offers it when faster (2026-12-05);
+-- a dungeon's teleport likewise (2026-12-13).
+local AVOID_ON = { hearth = true, dungeon = true }
 Route.AVOID_ON = AVOID_ON
+local DUNGEON_CD = 28800    -- a dungeon's teleport: its cooldown, 8 h
 local WALK_DETOUR = 1.2     -- without the walking grid: ground yards per straight yard
 local PICKUP_YARDS = 150    -- an undiscovered flight master this far off a ride is on the way
 -- Learning stops taken without asking: together at most this share of the
@@ -171,17 +173,23 @@ end
 -- hall's (a portal there); elsewhere in the outline it is the street above.
 local GOAL_IN_HALL = 25
 
--- Whether the data lists a teleport this character's class, faction and
--- race could have, the hearthstone's kind aside.
+-- This character's class, faction and race.
+local function Me()
+    return UnitClass and select(2, UnitClass("player")), UnitFactionGroup and UnitFactionGroup("player"),
+        UnitRace and select(2, UnitRace("player"))
+end
+
+-- A teleport, the hearthstone's kind aside, this class, faction and race could have.
+local function Fits(a, class, faction, race)
+    return not a.bind and a.to and (not a.class or a.class == class) and (not a.faction or a.faction == faction)
+        and (not a.race or a.race == race)
+end
+
+-- Whether the data lists a teleport this character could have.
 function Route.HasTeleports(data)
-    local faction = UnitFactionGroup and UnitFactionGroup("player")
-    local class = UnitClass and select(2, UnitClass("player"))
-    local race = UnitRace and select(2, UnitRace("player"))
+    local class, faction, race = Me()
     for _, a in ipairs(data and data.abilities or {}) do
-        if not a.bind and a.to and (not a.class or a.class == class) and (not a.faction or a.faction == faction)
-            and (not a.race or a.race == race) then
-            return true
-        end
+        if Fits(a, class, faction, race) then return true end
     end
     return false
 end
@@ -337,8 +345,11 @@ local function BuildGraph(ctx)
                     if ok and info and info.castTime and info.castTime > 0 then cast = info.castTime / 1000 end
                 end
                 local ti = AddNode(dest, "teleportTo", { ability = a })
+                local pen = Avoided(a.bind and "hearth" or "teleports")
+                -- A dungeon's teleport answers to both switches.
+                if Route.IsDungeon(a) then pen = mmax(pen, Avoided("dungeon")) end
                 tinsert(teleports, { to = ti, sec = wait + cast + TELEPORT_FIND + (a.guess and TELEPORT_GUESS or 0),
-                                     pen = Avoided(a.bind and "hearth" or "teleports"), ability = a })
+                                     pen = pen, ability = a })
             end
         end
     end
@@ -1706,6 +1717,28 @@ local function Owns(a)
     return true
 end
 Route.Owns = Owns
+
+-- A dungeon's teleport (Mythic+, challenge mode): a spell on an 8 h cooldown.
+function Route.IsDungeon(a)
+    return not a.bind and not a.item and (a.cd or 0) >= DUNGEON_CD
+end
+
+-- Whether this character has a dungeon's teleport.
+function Route.HasDungeon(data)
+    for _, a in ipairs(data and data.abilities or {}) do
+        if Route.IsDungeon(a) and Owns(a) then return true end
+    end
+    return false
+end
+
+-- Whether this character has a teleport now, the hearthstone's kind aside.
+function Route.OwnsTeleport(data)
+    local class, faction, race = Me()
+    for _, a in ipairs(data and data.abilities or {}) do
+        if Fits(a, class, faction, race) and Owns(a) then return true end
+    end
+    return false
+end
 
 -- The danger map weighed for a character, by how far each cell's creatures
 -- are above it: { [continent] = { [cell] = weight } }, the same table while

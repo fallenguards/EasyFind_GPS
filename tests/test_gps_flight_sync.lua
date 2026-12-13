@@ -24,6 +24,7 @@ local function Load(opts)
     local src = Source()
     local db = opts.db or {}
     local GPS = { Avoids = function() return {} end, AnySurfaceVisible = function() return true end,
+                  HasDungeonTeleports = function() return false end,
                   ContinentName = function(ci) return ({ [0] = "Eastern Kingdoms", [1] = "Kalimdor" })[ci] end,
                   StepNear = function() return nil end }
     function GPS:BuildStops(_, _, avoid)
