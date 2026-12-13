@@ -98,15 +98,15 @@ function tests.theX_putsItAwayForTheRoute()
         Route = function() return route end,
         ns = { CreateCloseX = function(parent)
             x = { parent = parent, SetPoint = function() end, SetShown = function(self, v) self.shown = v end,
-                  SetScript = function(self, _, fn) self.click = fn end, GetParent = function(self) return self.parent end }
+                  SetScript = function(self, name, fn) self["on" .. name] = fn end, GetParent = function(self) return self.parent end }
             return x
-        end },
+        end, HideHintTooltip = function() end },
     }, { __index = _G })
     assert(load(Cut(src, "function GPS.TipClose(row)", "\n    return key and 14 or 0\nend\n"), "=TipClose", "t", env))()
     local row = { tip = { dismiss = "hearthSeen" }, text = {} }
     H.assertEq(env.GPS.TipClose(row), 14, "room for the X")
     H.assertTrue(x.shown)
-    x.click(x)
+    x.onOnClick(x)
     H.assertTrue(route.hearthSeen)
     H.assertEq(redrawn, 1)
     row.tip = {}

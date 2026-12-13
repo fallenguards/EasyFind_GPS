@@ -2328,7 +2328,8 @@ local function OtherWays(route)
     end
     -- A dungeon's teleport, held back from the route by its 8 h cooldown:
     -- offered as the hearthstone is when it saves DUNGEON_SAVE or more.
-    if offer and not route.dungeonSeen and GPS.HasDungeonTeleports() and GPS.TeleportLevel(base) == "some" then
+    local dungeon = not (db and db.gpsDungeonTip == false) and not route.dungeonSeen
+    if dungeon and GPS.HasDungeonTeleports() and GPS.TeleportLevel(base) == "some" then
         local avoid = {}
         for k, v in pairs(base) do avoid[k] = v end
         avoid.dungeon = false
@@ -3164,13 +3165,15 @@ local function AdviceLines(route)
             text = sformat(L["GPS_ADVICE_PICKUP_FMT"], p.name or "?")
         end
         out[#out + 1] = { text = text, id = p.id, name = p.name, p = p.p, viaTotal = p.viaTotal, after = after,
-                          before = p.before, step = GPS.StepNear(route, p.p) }
+                          before = p.before, step = GPS.StepNear(route, p.p), key = "p" .. tostring(p.id),
+                          switch = "GPS_SHOW_DETOURS" }
     end
     if learn and learn.extra then
         -- Out of the way: what it costs now, what it saves every time after.
         out[#out + 1] = { text = sformat(L["GPS_ADVICE_DETOUR_FMT"], learn.name or "?", EtaText(learn.extra), EtaText(learn.save)),
                           id = learn.id, name = learn.name, p = learn.p, viaTotal = learn.viaTotal, after = learn.total, detour = true,
-                          way = learn.way, step = GPS.StepNear(route, learn.p) }
+                          way = learn.way, step = GPS.StepNear(route, learn.p), key = "d" .. tostring(learn.id),
+                          switch = "GPS_SHOW_DETOURS" }
     end
     for _, other in ipairs(route.others or {}) do
         -- Against the route planned as the way was (other.base), both as
@@ -3180,7 +3183,7 @@ local function AdviceLines(route)
             local seen = other.way .. "Seen"
             if not route[seen] then
                 out[#out + 1] = { text = sformat(L["GPS_HEARTH_WAY_FMT"], other.name, EtaText(-more)), other = other,
-                                  dismiss = seen }
+                                  dismiss = seen, switch = other.way == "hearth" and "GPS_HEARTH_TIP" or "GPS_DUNGEON_TIP" }
             end
         elseif other.way == "flightsync" then
             -- Checked as drawn: gone once the route flies or a map was opened there.
@@ -3189,20 +3192,31 @@ local function AdviceLines(route)
                                   sync = true, lead = true, dismiss = "flightSyncSeen" }
             end
         elseif other.way == "cut" then
-            out[#out + 1] = { text = sformat(L["GPS_CUT_THROUGH_FMT"], EtaText(-more)), other = other }
+            out[#out + 1] = { text = sformat(L["GPS_CUT_THROUGH_FMT"], EtaText(-more)), other = other, key = "cut",
+                              switch = "GPS_SHOW_OTHER_WAYS" }
         elseif other.way == "avoided" then
             -- What the switch costs, said as the player set it ("(under
             -- Avoid) is very confusing", 2026-12-09).
             out[#out + 1] = { text = sformat(L["GPS_AVOIDED_" .. other.by:upper() .. "_FMT"], EtaText(-more)),
-                              other = other }
+                              other = other, key = "avoided", switch = "GPS_SHOW_OTHER_WAYS" }
         else
         local diff = sformat(L[more >= 0 and "GPS_WAY_LONGER_FMT" or "GPS_WAY_SHORTER_FMT"], EtaText(math.abs(more)))
         local way = sformat(L["GPS_WAY_" .. other.way:upper() .. "_FMT"], diff)
-        out[#out + 1] = { text = sformat(L["GPS_OTHER_WAY_FMT"], way), other = other }
+        out[#out + 1] = { text = sformat(L["GPS_OTHER_WAY_FMT"], way), other = other, key = "w" .. other.way,
+                          switch = "GPS_SHOW_OTHER_WAYS" }
         end
     end
     local shop = route.shop
-    if shop then out[#out + 1] = { text = sformat(L["GPS_SHOP_FMT"], shop.name, EtaText(shop.save)), shop = shop } end
+    if shop then
+        out[#out + 1] = { text = sformat(L["GPS_SHOP_FMT"], shop.name, EtaText(shop.save)), shop = shop, key = "shop" }
+    end
+    -- Each line put away by its X stays away for this route.
+    local away = route.putAway
+    if away then
+        for i = #out, 1, -1 do
+            if out[i].key and away[out[i].key] then table.remove(out, i) end
+        end
+    end
     return #out > 0 and out or nil
 end
 
@@ -3273,19 +3287,34 @@ function GPS.DangerLine(holder, parent, font)
     return row
 end
 
--- A tip that can be put away (the hearthstone's) wears the danger line's
--- X after its text: the route's flag set, the surfaces drawn again. The
--- room it takes beside the text.
+-- Every suggestion under the route wears the danger line's X after its
+-- text (2026-12-13: "why do we offer x for some messages but not
+-- others?"): put away for this route, the surfaces drawn again; its hint
+-- names the setting that turns such lines off. The room it takes.
+function GPS.TipCloseHint(self)
+    local tip = self:GetParent().tip
+    local switch = tip and tip.switch
+    ns.ShowHintTooltip(self, "ANCHOR_RIGHT", L["GPS_PUT_AWAY"], switch and sformat(L["GPS_NEVER_FMT"], L[switch]) or nil)
+end
+
 function GPS.TipClose(row)
-    local key = row.tip and row.tip.dismiss
+    local key = row.tip and (row.tip.dismiss or row.tip.key)
     if key and not row.close then
         row.close = ns.CreateCloseX(row, 10)
         row.close:SetPoint("TOPLEFT", row.text, "TOPRIGHT", 4, -1)
         row.close:SetScript("OnClick", function(self)
+            ns.HideHintTooltip(self)
             local route, tip = Route(), self:GetParent().tip
-            if route and tip and tip.dismiss then route[tip.dismiss] = true end
+            if route and tip and tip.dismiss then
+                route[tip.dismiss] = true
+            elseif route and tip and tip.key then
+                route.putAway = route.putAway or {}
+                route.putAway[tip.key] = true
+            end
             GPS.RefreshSurfaces()
         end)
+        row.close:SetScript("OnEnter", GPS.TipCloseHint)
+        row.close:SetScript("OnLeave", ns.HideHintTooltip)
     end
     if row.close then row.close:SetShown(key ~= nil) end
     return key and 14 or 0
@@ -8089,6 +8118,17 @@ do
             end
             Refresh()
         end)
+        -- Only a character with a dungeon teleport is ever offered one.
+        if GPS.HasDungeonTeleports() then
+            Switch("gpsDungeonTip", L["GPS_DUNGEON_TIP"], sformat(L["GPS_DUNGEON_TIP_TT"], GPS.DUNGEON_SAVE / 60), function()
+                local route = Route()
+                if route then
+                    route.others = nil
+                    PlanOtherWays()
+                end
+                Refresh()
+            end)
+        end
         Switch("gpsZoneSteps", L["GPS_ZONE_STEPS"], L["GPS_ZONE_STEPS_TT"], GPS.PlanAgain)
         Switch("gpsRowButton", L["GPS_ROW_BUTTON"], L["GPS_ROW_BUTTON_TT"], function()
             if ns.Search and ns.Search.RefreshResults then ns.Search:RefreshResults() end
@@ -8265,7 +8305,7 @@ do
         Place("avoid_teleports")
         Place("click")
         Place("arriveYards")
-        for _, key in ipairs({ "gpsDangerWarn", "gpsHearthTip", "gpsZoneSteps", "arriveAnyFloor", "autoFly", "gpsBoatAlert",
+        for _, key in ipairs({ "gpsDangerWarn", "gpsHearthTip", "gpsDungeonTip", "gpsZoneSteps", "arriveAnyFloor", "autoFly", "gpsBoatAlert",
                 "detours", "otherWays", "autoLearn" }) do
             Place(key)
         end

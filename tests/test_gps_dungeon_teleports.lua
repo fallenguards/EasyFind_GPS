@@ -217,9 +217,13 @@ function tests.noDungeonTeleport_orPutAway_noLine()
     H.assertNil(DungeonLine(AdviceLines(route)), "gone once its X was clicked")
 end
 
-function tests.otherWaysOff_noLine()
-    local route, AdviceLines = Offer({ dungeon = 300, db = { gpsShowOtherWays = false } })
+-- Its own switch, as the hearthstone's: Offer other ways off leaves it.
+function tests.itsSwitchOff_noLine()
+    local route, AdviceLines = Offer({ dungeon = 300, db = { gpsDungeonTip = false } })
     H.assertNil(DungeonLine(AdviceLines(route)))
+    route, AdviceLines = Offer({ dungeon = 300, db = { gpsShowOtherWays = false } })
+    H.assertNotNil(DungeonLine(AdviceLines(route)), "other ways off: still offered")
+    H.assertEq(DungeonLine(AdviceLines(route)).switch, "GPS_DUNGEON_TIP", "its X names the switch")
 end
 
 local pass, fail, failures = H.runSuite("GPSDungeonTeleports", tests)
