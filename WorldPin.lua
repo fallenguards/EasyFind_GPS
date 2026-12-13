@@ -915,6 +915,18 @@ local function MarkerLeadsElsewhere(step)
 end
 WorldPin.MarkerLeadsElsewhere = MarkerLeadsElsewhere
 
+-- The game's marker stands at no spot (a quest this client places nowhere):
+-- the game clears its own face then, by the same test, and ours stood over
+-- the character (2026-12-13).
+local function NoSpot()
+    local Nav, States = C_Navigation, Enum and Enum.NavigationState
+    if not (Nav and Nav.GetTargetState and Nav.HasValidScreenPosition and States) then return false end
+    local state = Nav.GetTargetState()
+    if issecretvalue and issecretvalue(state) then return false end
+    return not Nav.HasValidScreenPosition() or state == States.Invalid or state == States.Disabled
+end
+WorldPin.NoSpot = NoSpot
+
 local function Update(dt)
     local host = Host()
     local route = Route()
@@ -943,9 +955,9 @@ local function Update(dt)
         HideFace(host)
         return
     end
-    -- The game's marker heads for a way out, not the spot: neither shows,
-    -- the arrow and the minimap line still lead.
-    if MarkerLeadsElsewhere(current) then
+    -- The game's marker heads for a way out, not the spot, or stands at
+    -- none: neither shows, the arrow and the minimap line still lead.
+    if NoSpot() or MarkerLeadsElsewhere(current) then
         frame:Hide()
         HideFace(host)
         return

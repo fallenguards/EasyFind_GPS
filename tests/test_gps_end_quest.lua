@@ -91,5 +91,59 @@ function tests.trackStep_theWatch_andTheBeacon_takeTheQuest()
     H.assertTrue(Read("QuestDirections.lua"):find("questID = questID }", 1, true) ~= nil)
 end
 
+-- A turn-in this client places nowhere (Forever, 2026-12-13): the game's
+-- marker stood at no spot, the beacon over the character. Two seconds of
+-- that and the step's end takes the game's pin after all.
+function tests.aStepSetAside_keepsThePin()
+    local EndQuest = LoadEndQuest({ [42] = 3 })
+    local route = Route(42, 3)
+    route.unled = { [3] = true }
+    H.assertNil(EndQuest(route, 3), "the quest the game led nowhere: the pin")
+    route.unled = { [2] = true }
+    H.assertEq(EndQuest(route, 3), 42, "another step's mark leaves this one be")
+end
+
+local function LoadLedNowhere(world)
+    local src = Read("GPS.lua")
+    local s = assert(src:find("function GPS.QuestLedNowhere(route)", 1, true))
+    local _, e = assert(src:find("\nend\n", s, true))
+    local env = setmetatable({
+        GPS = {},
+        Enum = { NavigationState = { Invalid = 0, Occluded = 1, InRange = 2, Disabled = 3 } },
+        C_SuperTrack = { GetSuperTrackedQuestID = function() return world.tracked end },
+        C_Navigation = { GetTargetState = function() return world.state end },
+    }, { __index = _G })
+    assert(load(src:sub(s, e), "=GPS.lua QuestLedNowhere", "t", env))()
+    return env.GPS.QuestLedNowhere
+end
+
+function tests.ledNowhere_onlyTheRoutesOwnQuestWithNoTarget()
+    local world = { tracked = 42, state = 0 }
+    local Led = LoadLedNowhere(world)
+    H.assertTrue(Led({ questTracked = 42 }), "its quest tracked, no target")
+    world.state = 2
+    H.assertFalse(Led({ questTracked = 42 }), "the game leads to it")
+    world.state = 1
+    H.assertFalse(Led({ questTracked = 42 }), "behind a wall still leads")
+    world.state, world.tracked = 0, 7
+    H.assertFalse(Led({ questTracked = 42 }), "another quest tracked")
+    world.tracked = 42
+    H.assertFalse(Led({ questTracked = 42, untracked = true }), "a route let go")
+    H.assertFalse(Led({}), "a step with the game's pin")
+end
+
+function tests.theTick_setsTheStepAsideAndTracksItAgain()
+    local gps = Read("GPS.lua")
+    local s = assert(gps:find("if not planned and GPS.QuestLedNowhere(route) then", 1, true), "the tick asks")
+    local block = gps:sub(s, s + 400)
+    H.assertTrue(block:find("route.nowhere >= 2", 1, true) ~= nil, "two seconds running")
+    H.assertTrue(block:find("GPS.SetQuestAside(route)", 1, true) ~= nil, "the pin goes on now")
+    H.assertTrue(block:find("route.nowhere = nil", 1, true) ~= nil, "a led second starts over")
+    local a = assert(gps:find("function GPS.SetQuestAside(route)", 1, true))
+    local aside = gps:sub(a, (select(2, assert(gps:find("\nend\n", a, true)))))
+    H.assertTrue(aside:find("route.unled[route.active or 1] = true", 1, true) ~= nil, "this step set aside")
+    H.assertTrue(aside:find("TrackStep(route.active or 1)", 1, true) ~= nil, "and tracked again")
+end
+
 local pass, fail, failures = H.runSuite("GPSEndQuest", tests)
 return { pass = pass, fail = fail, failures = failures }

@@ -870,6 +870,7 @@ end
 GPS.QUEST_AT_YARDS = 12
 function GPS.EndQuest(route, index)
     if not (C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID) then return nil end
+    if route.unled and route.unled[index] then return nil end
     local QL = C_QuestLog
     local quest = index == #route.steps and route.dest and route.dest.questID
     if quest then return QL and QL.GetLogIndexForQuestID and QL.GetLogIndexForQuestID(quest) and quest or nil end
@@ -888,6 +889,19 @@ function GPS.EndQuest(route, index)
 end
 function GPS.TrackQuest(quest)
     GPS.GamePinChange("quest", function() C_SuperTrack.SetSuperTrackedQuestID(quest) end)
+end
+-- The route's quest, tracked, that the game leads nowhere: no mark of it in
+-- this client (a turn-in on Forever, 2026-12-13).
+function GPS.QuestLedNowhere(route)
+    local ST, Nav, States = C_SuperTrack, C_Navigation, Enum and Enum.NavigationState
+    if not (route.questTracked and not route.untracked and ST and ST.GetSuperTrackedQuestID
+        and Nav and Nav.GetTargetState and States) then
+        return false
+    end
+    if ST.GetSuperTrackedQuestID() ~= route.questTracked then return false end
+    local state = Nav.GetTargetState()
+    if issecretvalue and issecretvalue(state) then return false end
+    return state == States.Invalid
 end
 function GPS.DropWaitingPin()
     local MS = ns.MapSearch
@@ -1076,6 +1090,13 @@ TrackStep = function(index)
     end
     Refresh()
     if ns.GPSPreview and ns.GPSPreview.Follow then ns.GPSPreview:Follow() end
+end
+
+-- The step whose quest the game led nowhere, tracked again with the pin.
+function GPS.SetQuestAside(route)
+    route.unled = route.unled or {}
+    route.unled[route.active or 1] = true
+    TrackStep(route.active or 1)
 end
 
 local function StopTicker()
@@ -1766,6 +1787,18 @@ local function Tick()
     if not planned then
         route.eta = RemainingSeconds(route)
         UpdateEtaText(route)
+    end
+    -- Its quest led nowhere two seconds running: the step's end gets the
+    -- game's pin after all, the beacon on it.
+    if not planned and GPS.QuestLedNowhere(route) then
+        route.nowhere = (route.nowhere or 0) + 1
+        if route.nowhere >= 2 then
+            route.nowhere = nil
+            GPS.SetQuestAside(route)
+            return
+        end
+    else
+        route.nowhere = nil
     end
     -- A ghost without its corpse leg (the route rewritten under it), or a
     -- risen player still carrying one: put right here, every second. A
