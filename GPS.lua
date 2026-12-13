@@ -7403,15 +7403,18 @@ local function BuildPopout()
     -- The strip is as tall as what stands in it: the row of ways left out
     -- at the map page's size, else the buttons alone; all on its middle line.
     local AvoidRow = ns.GPSAvoidRow
-    local STRIP_TOP, STRIP_H = 6, AvoidRow and AvoidRow.WELL or BTN
+    local STRIP_H = AvoidRow and AvoidRow.WELL or BTN
     -- Where the row starts past the cog, and the room the buttons take.
     local STRIP_ROW_X, STRIP_BUTTONS = 26, 64
-    local STRIP_MID = STRIP_TOP + STRIP_H / 2
-    f.headStrip = AvoidRow and STRIP_TOP + STRIP_H + 2 - 9 or 11
+    -- The strip's top: under the quest log's band, which reaches 4 px
+    -- inside and draws over the wells (2026-12-13), else 6.
+    local function StripTop() return GPS.PopoutRim() == "quest" and 10 or 6 end
+    function f:HeadStrip() return AvoidRow and StripTop() + STRIP_H + 2 - 9 or 11 end
     function f:SetHeaderPad(pad, above)
+        local STRIP_MID = StripTop() + STRIP_H / 2
         self.glyph:ClearAllPoints()
         -- The tracking face's art spills past its frame: it sits 4 px further out.
-        self.glyph:SetPoint("TOPLEFT", self, "TOPLEFT", self.track and 4 or 8, -(pad + (above and self.headStrip or 0)))
+        self.glyph:SetPoint("TOPLEFT", self, "TOPLEFT", self.track and 4 or 8, -(pad + (above and self:HeadStrip() or 0)))
         close:ClearAllPoints()
         if above then
             close:SetPoint("RIGHT", self, "TOPRIGHT", -8, -STRIP_MID)
@@ -7563,7 +7566,7 @@ local function BuildPopout()
             -- The buttons' own strip over a route's fields; with none, or
             -- folded, they share the one header row (typing keeps it so).
             local above = route ~= nil and not folded
-            local strip = above and self.headStrip or 0
+            local strip = above and self:HeadStrip() or 0
             local tight = (not route and not hits and not GPS.Finding()) or folded
             if tight then
                 -- One tight title row: a folded route, or no route, where the row

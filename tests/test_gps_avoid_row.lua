@@ -204,8 +204,12 @@ function tests.theRow_isOnThePageAndInTheWindowsStrip()
     H.assertTrue(gps:find("frame.avoidRow = AvoidRow.Create(frame, AvoidRow.WELL, AvoidRow.GAP)", 1, true) ~= nil)
     H.assertTrue(gps:find("f.avoidRow = AvoidRow.Create(f, AvoidRow.WELL, AvoidRow.GAP)", 1, true) ~= nil,
         "the window's at the page's size (2026-12-11: \"these are TINY on popout\")")
-    H.assertTrue(gps:find("f.headStrip = AvoidRow and STRIP_TOP + STRIP_H + 2 - 9 or 11", 1, true) ~= nil,
+    H.assertTrue(gps:find("function f:HeadStrip() return AvoidRow and StripTop() + STRIP_H + 2 - 9 or 11 end", 1, true) ~= nil,
         "its strip as tall as the wells")
+    -- The quest log's band reaches inside the window and drew over the wells'
+    -- tops on the dark themes (2026-12-13, snip 162728).
+    H.assertTrue(gps:find('local function StripTop() return GPS.PopoutRim() == "quest" and 10 or 6 end', 1, true) ~= nil,
+        "under the quest log's band")
     H.assertTrue(gps:find("row:SetWellSize(mmax(BTN, math.min(AvoidRow.WELL, mfloor((room - (n - 1) * AvoidRow.GAP) / n))), AvoidRow.GAP)",
         1, true) ~= nil, "smaller only where the window is too narrow for the row")
     H.assertTrue(gps:find('row:SetPoint("LEFT", self, "TOPLEFT", mmax(STRIP_ROW_X, math.min((width - span) / 2, '
