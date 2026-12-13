@@ -12,7 +12,7 @@ local ON_PAGE = {
     gpsPopoutNextOnly = '"nextOnly"', gpsLaunchWindow = '"launch"', gpsNeverDock = '"snap"',
     gpsPopoutStyle = '"style"', gpsPopoutRim = '"rim"', gpsArrowUnlocked = '"arrowUnlocked"',
     gpsUseIcons = '"useIcons"', gpsTargetPairs = '"targetPairs"', gpsArrowBox = '"gpsArrowBox"',
-    gpsHideDone = '"hideDone"',
+    gpsHideDone = '"hideDone"', gpsTargetButtons = '"targetButtons"',
     gpsAvoid = 'Ticks(L["GPS_AVOID"]', gpsLineColors = "PickLineColor",
     gpsBoxThisStep = 'Ticks(L["GPS_BOX_LINES"]', gpsBoxTotal = 'Ticks(L["GPS_BOX_LINES"]',
 }

@@ -292,6 +292,7 @@ local TARGET_YARDS, TARGET_EVERY, TARGET_MAX, ROW_H, ROW_GAP = 40, 0.5, 6, 24, 2
 -- Two targets on a row: the gap between their frame art, the widest pair;
 -- a name's room to its pill's sides.
 local PAIR_GAP, PAIR_MAX_W, PILL_PAD = 4, 380, 7
+local NO_ROWS = {}   -- the rows shown while the buttons are switched off
 -- A thing to use as an icon: its side, the gap to the next, the bubble's rim.
 local ICON, ICON_GAP, ICON_PAD = 26, 4, 5
 local HILITE_PILL, HILITE_ICON = "Interface\\Buttons\\UI-Common-MouseHilight", "Interface\\Buttons\\ButtonHilight-Square"
@@ -335,6 +336,13 @@ end
 function Arrow.TargetPairs()
     local db = DB()
     return not (db and db.gpsTargetPairs == false)
+end
+
+-- The Target buttons under the arrow (on unless switched off); off, the
+-- bound key still walks the same names.
+function Arrow.TargetButtonsShown()
+    local db = DB()
+    return not (db and db.gpsTargetButtons == false)
 end
 
 function Arrow.TargetMark()
@@ -399,7 +407,7 @@ local function TargetMenu(btn)
     local scale = UIParent:GetEffectiveScale()
     anchor:ClearAllPoints()
     anchor:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", cx / scale, cy / scale)
-    ns.ShowTogglePopup("EasyFindGPSTargetMenu", anchor, {
+    local defs = {
         { kind = "action", label = _G["CLOSE"] or "Close", onClick = function()
             if isUse then
                 target.closedUses[row] = true
@@ -410,7 +418,12 @@ local function TargetMenu(btn)
             end
             TargetTick()
         end },
-    }, {})
+    }
+    if not isUse then
+        defs[#defs + 1] = { kind = "check", label = ns.L["GPS_TARGET_BUTTONS"], tooltip = ns.L["GPS_TARGET_BUTTONS_TT"],
+            get = Arrow.TargetButtonsShown, set = function(on) Arrow.SetTargetButtons(on) end }
+    end
+    ns.ShowTogglePopup("EasyFindGPSTargetMenu", anchor, defs, {})
 end
 
 local function StackButton(pool, i, name)
@@ -1001,7 +1014,9 @@ end
 -- fight: a fight is starting (the last moment a macro may change).
 TargetTick = function(fight)
     if InCombatLockdown() then return end
-    local rows = TargetRows()
+    -- all: the names the key walks; rows: the ones with a button showing.
+    local all = TargetRows()
+    local rows = Arrow.TargetButtonsShown() and all or NO_ROWS
     local mark = Arrow.TargetMark()
     local markIcon = mark > 0 and ("|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_" .. mark .. ":14|t ") or ""
     local tiles = target.tiles
@@ -1049,15 +1064,15 @@ TargetTick = function(fight)
     if target.pressed then
         target.pressed = nil
         local found = false
-        for _, row in ipairs(rows) do
+        for _, row in ipairs(all) do
             if LivingNamed("target", row.name) then found = true break end
         end
         local took = target.took or 0
-        target.walkFrom = not found and took > 0 and took < #rows and ((target.walkFrom or 1) + took) or nil
+        target.walkFrom = not found and took > 0 and took < #all and ((target.walkFrom or 1) + took) or nil
     end
-    local key = target.key or (#rows > 0 and KeyButton()) or nil
+    local key = target.key or (#all > 0 and KeyButton()) or nil
     if key then
-        local walk, took = WalkMacro(rows, fight, mark)
+        local walk, took = WalkMacro(all, fight, mark)
         target.took = took
         if key.macro ~= walk then
             key.macro = walk
@@ -1184,6 +1199,13 @@ function Arrow.SetTargetPairs(on)
     local db = DB()
     if not db then return end
     if on then db.gpsTargetPairs = nil else db.gpsTargetPairs = false end
+    TargetTick()
+end
+
+function Arrow.SetTargetButtons(on)
+    local db = DB()
+    if not db then return end
+    if on then db.gpsTargetButtons = nil else db.gpsTargetButtons = false end
     TargetTick()
 end
 

@@ -306,8 +306,9 @@ function tests.aRightClick_opensAMenu_whoseCloseClosesItForThisRoute()
     H.assertEq(btn:GetAttribute("type"), "macro", "the left still targets")
     btn.rowMenu(btn)
     H.assertEq(w.menu.name, "EasyFindGPSTargetMenu")
-    H.assertEq(#w.menu.defs, 1, "Close alone")
+    H.assertEq(#w.menu.defs, 2, "Close, then the buttons' switch")
     H.assertEq(w.menu.defs[1].label, "Close")
+    H.assertEq(w.menu.defs[2].kind, "check")
     H.assertTrue(btn:IsShown(), "open, nothing closed yet")
     w.menu.defs[1].onClick()
     H.assertFalse(btn:IsShown(), "closed")
@@ -626,6 +627,30 @@ function tests.twoTargets_shareARow_eachItsOwnPill()
     single.Arrow.SetTargetPairs(true)
     H.assertEq(single.button(1).y, single.button(2).y, "on: paired at once")
     H.assertNil(single.db.gpsTargetPairs)
+end
+
+-- "is there a way to disable these boxes?" (a player, 2026-12-12): a switch
+-- on the settings page and on a button's own menu; off, the key still
+-- walks the same names.
+function tests.theButtonsSwitch_offHidesThem_theKeyStillTargets()
+    local w = fresh()
+    w.state.route = nil
+    w.Arrow.SetTargets({ { name = "Ridgeshade Lurker", kind = "kill" }, { name = "Ukorsbane", kind = "kill" } })
+    H.assertEq(#w.shown(), 2)
+    local btn = w.button(1)
+    btn.rowMenu(btn)
+    local switch = w.menu.defs[2]
+    H.assertEq(switch.kind, "check")
+    H.assertTrue(switch.get(), "on")
+    switch.set(false)
+    H.assertEq(#w.shown(), 0, "off: none shows")
+    H.assertEq(w.db.gpsTargetButtons, false, "saved off")
+    H.assertTrue(w.walk():find("Ridgeshade Lurker", 1, true) ~= nil, "the key still targets them")
+    w.tick()
+    H.assertEq(#w.shown(), 0, "stays off")
+    w.Arrow.SetTargetButtons(true)
+    H.assertEq(#w.shown(), 2, "back on")
+    H.assertNil(w.db.gpsTargetButtons)
 end
 
 -- The Forever theme's metal band reaches past each pill: two pills 4 apart

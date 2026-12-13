@@ -17,7 +17,7 @@ local KEYS = { "avoid_taxi", "avoid_danger", "gpsDangerWarn", "gpsZoneSteps", "a
                "line", "miniLine", "miniDot", "gpsMinimap", "gpsDangerRed", "gpsClickPulse", "gpsArrow", "gpsArrowBox",
                "gpsBoxStep", "gpsBoxTotal", "plateBorder", "gpsTargetMark", "beacon", "units", "textSize", "gpsCog",
                "autoClose", "hideDone", "gpsRowButton", "detours", "otherWays", "autoLearn", "nextOnly", "launch",
-               "snap", "style", "rim", "arrowUnlocked", "useIcons", "targetPairs" }
+               "snap", "style", "rim", "arrowUnlocked", "targetButtons", "useIcons", "targetPairs" }
 
 local function Build(kitHas)
     local src = Source()

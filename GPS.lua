@@ -8030,6 +8030,8 @@ do
             end)
         local Arrow = ns.GPSArrow
         if Arrow then
+            Check("targetButtons", L["GPS_TARGET_BUTTONS"], L["GPS_TARGET_BUTTONS_TT"], Arrow.TargetButtonsShown,
+                Arrow.SetTargetButtons)
             Check("useIcons", L["GPS_USE_ICONS"], L["GPS_USE_ICONS_TT"], Arrow.UseIcons, Arrow.SetUseIcons)
             Check("targetPairs", L["GPS_TARGET_PAIRS"], L["GPS_TARGET_PAIRS_TT"], Arrow.TargetPairs, Arrow.SetTargetPairs)
         end
@@ -8173,7 +8175,7 @@ do
         for i, line in ipairs(GPS.BOX_LINES) do lines[i] = line.key end
         Ticks(L["GPS_BOX_LINES"], lines)
         for _, key in ipairs({ "gpsArrow", "gpsArrowBox", "plateBorder", "gpsBeaconRise", "gpsBeaconHeight",
-                "arrowUnlocked", "useIcons", "targetPairs" }) do
+                "arrowUnlocked", "targetButtons", "targetPairs", "useIcons" }) do
             Place(key)
         end
 
