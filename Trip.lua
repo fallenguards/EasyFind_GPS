@@ -263,17 +263,14 @@ local function KeepAlong(r, detour)
 end
 
 -- Places for a typed name along the route ahead, the least out of the way
--- first, and by place the seconds a stop there adds.
-function Trip.AlongPlaces(q)
+-- first, and by place the seconds a stop there adds: onDone(list, secs)
+-- once they are in (GPS.SearchPlaces), or returned with no onDone.
+local function KeepAlongPlaces(q, detour, places)
     wipe(alongList)
     wipe(alongSec)
-    local route = Route()
-    local detour = route and not route.arrived and Trip.Detour(route)
-    if not detour then return alongList, alongSec end
     -- The map search's places, less its creatures (those near the player);
     -- then the creatures, each at its spot nearest the way, but for those
     -- a place kept already names (EasyFind's own Innkeeper Renee).
-    local places = ns.GPS.SearchPlaces and ns.GPS.SearchPlaces(q)
     for i = 1, places and #places or 0 do
         if not places[i].catalog then KeepAlong(places[i], detour) end
     end
@@ -290,6 +287,22 @@ function Trip.AlongPlaces(q)
     tsort(alongList, LeastOutOfTheWay)
     for i = #alongList, ALONG_ROWS + 1, -1 do alongList[i] = nil end
     return alongList, alongSec
+end
+
+function Trip.AlongPlaces(q, onDone)
+    local route = Route()
+    local detour = route and not route.arrived and Trip.Detour(route)
+    if not (detour and ns.GPS.SearchPlaces) then
+        wipe(alongList)
+        wipe(alongSec)
+        if onDone then return onDone(alongList, alongSec) end
+        return alongList, alongSec
+    end
+    if onDone then
+        ns.GPS.SearchPlaces(q, function(places) onDone(KeepAlongPlaces(q, detour, places)) end)
+        return
+    end
+    return KeepAlongPlaces(q, detour, ns.GPS.SearchPlaces(q))
 end
 
 -- What a stop adds, beside its place.
@@ -442,11 +455,14 @@ function Editor:Typed(row, text)
         local box = self.editing and self.editing.box
         local q = box and box:GetText() or ""
         if q == "" or not ns.GPS.SearchPlaces then return end
+        local function Show(hits, secs)
+            local now = self.editing and self.editing.box
+            if now and (now:GetText() or "") == q then self:ShowHits(hits, secs, q) end
+        end
         if self.along and self.editing.adding then
-            local results, secs = Trip.AlongPlaces(q)
-            self:ShowHits(results, secs, q)
+            Trip.AlongPlaces(q, Show)
         else
-            self:ShowHits(ns.GPS.SearchPlaces(q), nil, q)
+            ns.GPS.SearchPlaces(q, Show)
         end
     end)
 end

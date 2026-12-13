@@ -3606,19 +3606,35 @@ end
 -- own first, then the world's), so the map tab and the GPS list the same
 -- places (2026-12-05: two searches, two lists); towns after. An EasyFind
 -- without MapTab.Results: the search bar's place rows.
+-- onDone(hits): searched a little each frame where the map tab can (one
+-- search held a retail frame 150-550 ms, 2026-12-13), onDone called once the
+-- places are in and never for a search a newer one stopped; else at once.
 GPS.placeHits = {}
-function GPS.SearchPlaces(q)
+function GPS.PlaceHits(q, here, world)
+    local hits = wipe(GPS.placeHits)
+    for i = 1, #here do hits[#hits + 1] = here[i] end
+    for i = 1, #world do hits[#hits + 1] = world[i] end
+    return WithTowns(q, hits)
+end
+
+function GPS.SearchPlaces(q, onDone)
     local MapTab, MapSearch = ns.MapTab, ns.MapSearch
-    if MapTab and MapTab.Results then
-        local mapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
-        local _, here, world = MapTab.Results(q, mapID)
-        local hits = wipe(GPS.placeHits)
-        for i = 1, #here do hits[#hits + 1] = here[i] end
-        for i = 1, #world do hits[#hits + 1] = world[i] end
-        return WithTowns(q, hits)
+    local mapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    if onDone and MapTab and MapTab.ResultsSliced then
+        MapTab.ResultsSliced(q, mapID, function(_, here, world) onDone(GPS.PlaceHits(q, here, world)) end)
+        return
     end
-    if not (MapSearch and MapSearch.PlacesForQuery) then return WithTowns(q, nil) end
-    return WithTowns(q, GPS.FilterHits(MapSearch:PlacesForQuery(q)))
+    local hits
+    if MapTab and MapTab.Results then
+        local _, here, world = MapTab.Results(q, mapID)
+        hits = GPS.PlaceHits(q, here, world)
+    elseif MapSearch and MapSearch.PlacesForQuery then
+        hits = WithTowns(q, GPS.FilterHits(MapSearch:PlacesForQuery(q)))
+    else
+        hits = WithTowns(q, nil)
+    end
+    if onDone then return onDone(hits) end
+    return hits
 end
 
 -- The search list's two choices, each surface its own: the window's, the
@@ -3998,12 +4014,15 @@ local function BuildSearch(frame, glyph, padRight, bodyPad)
     frame.RunSearch = function()
         local q = box:GetText() or ""
         if q == "" then return end
+        -- Drawn only for the text still in the box.
+        local function Show(hits, secs)
+            if (box:GetText() or "") == q then frame:ShowHits(hits, secs, q) end
+        end
         if GPS.along == frame then
-            local results, secs = ns.GPSTrip.AlongPlaces(q)
-            frame:ShowHits(results, secs, q)
+            ns.GPSTrip.AlongPlaces(q, Show)
             return
         end
-        frame:ShowHits(GPS.SearchPlaces(q), nil, q)
+        GPS.SearchPlaces(q, Show)
     end
     GPS.searchFrames[#GPS.searchFrames + 1] = frame
     box:HookScript("OnEditFocusGained", function(self)

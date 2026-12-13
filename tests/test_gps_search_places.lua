@@ -97,9 +97,10 @@ function tests.gpsSearch_usesTheMapTabsPlaces()
     local f = assert(io.open(H.Path("GPS.lua"), "r"))
     local src = f:read("*a")
     f:close()
-    local body = src:match("function GPS%.SearchPlaces%(q%)(.-)\nend")
+    local body = src:match("function GPS%.SearchPlaces%(q, onDone%)(.-)\nend")
     assert(body, "GPS.SearchPlaces not found")
     assert(body:find("MapTab.Results(q,", 1, true), "GPS.SearchPlaces must list MapTab.Results' rows")
+    assert(body:find("MapTab.ResultsSliced(q,", 1, true), "and its sliced search where the map tab has it")
     assert(not body:find("BuildResults", 1, true), "GPS.SearchPlaces runs a search of its own")
 end
 
@@ -110,10 +111,10 @@ function tests.everySearchBox_usesSearchPlaces()
     local f = assert(io.open(H.Path("GPS.lua"), "r"))
     local src = f:read("*a")
     f:close()
-    local outside = src:gsub("function GPS%.SearchPlaces%(q%).-\nend\n", "")
+    local outside = src:gsub("function GPS%.SearchPlaces%(q, onDone%).-\nend\n", "")
     assert(not outside:find("BuildResults", 1, true), "a GPS.lua search runs MapSearch.BuildResults outside GPS.SearchPlaces")
     local run = src:match("frame%.RunSearch = function%(%)(.-)\n    end\n")
-    assert(run and run:find("GPS.SearchPlaces(q)", 1, true), "the window's search box lists GPS.SearchPlaces' rows")
+    assert(run and run:find("GPS.SearchPlaces(q, Show)", 1, true), "the window's search box lists GPS.SearchPlaces' rows")
 end
 
 -- Under the player's map: its own places first, then the world's, then towns.
@@ -130,7 +131,7 @@ function tests.gpsSearch_listsThisMapsPlacesFirst()
     local src = f:read("*a")
     f:close()
     local towns = src:match("(local function WithTowns%(q, results%).-\nend)\n")
-    local search = src:match("(GPS%.placeHits = {}\nfunction GPS%.SearchPlaces%(q%).-\nend)")
+    local search = src:match("(GPS%.placeHits = {}.-\nfunction GPS%.SearchPlaces%(q, onDone%).-\nend)")
     assert(towns and search, "WithTowns and GPS.SearchPlaces found")
     local chunk = "local towns\nlocal mergedHits, listedNames = {}, {}\n" .. towns .. "\n" .. search .. "\nreturn GPS"
     genv.GPS, genv.ns, genv.wipe = { AddRideHits = function() end }, gns, function(t) for k in pairs(t) do t[k] = nil end return t end
@@ -139,6 +140,16 @@ function tests.gpsSearch_listsThisMapsPlacesFirst()
     H.assertEq(seen[2], 1454, "searched under the player's map")
     H.assertEq(rows[1].name, "Inn")
     H.assertEq(rows[2].name, "Other Inn")
+    -- The map tab's sliced search where it has one: the rows come to onDone.
+    gns.MapTab.ResultsSliced = function(q, mapID, onDone)
+        seen = { q, mapID }
+        onDone({}, { { name = "Inn", mapID = 1454 } }, { { name = "Other Inn", mapID = 1411 } })
+    end
+    local got
+    H.assertEq(GPS.SearchPlaces("inn", function(hits) got = hits end), nil, "nothing returned: onDone has them")
+    H.assertEq(seen[2], 1454, "sliced, under the player's map")
+    H.assertEq(got[1].name, "Inn")
+    H.assertEq(got[2].name, "Other Inn")
 end
 
 local pass, fail, failures = H.runSuite("GPS search places", tests)
