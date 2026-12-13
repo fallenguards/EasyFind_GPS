@@ -2224,6 +2224,25 @@ local OTHER_WAYS = 2
 local WAY_ORDER = { "teleport", "portal", "boat", "zeppelin", "taxi" }
 local NO_TRANSPORT = { "taxi", "boat", "zeppelin", "portal", "hearth", "teleports" }
 
+-- Another way's steps for its tooltip, so it shows how it goes
+-- (2026-12-13: "why would someone ever click the Other way option if they
+-- don't even know what it is"); the ways to each crossing left out.
+GPS.WAY_TIP_LINES = 6
+function GPS.WayLines(steps)
+    local out = {}
+    for i = 1, steps and #steps or 0 do
+        local s = steps[i]
+        if s.text and not s.approach then
+            if #out == GPS.WAY_TIP_LINES then
+                out[#out + 1] = "..."
+                break
+            end
+            out[#out + 1] = s.text
+        end
+    end
+    return out
+end
+
 -- The main way a route travels: its first transport by WAY_ORDER, else "walk".
 local function WayOf(steps)
     local kinds = ns.GPSRoute and ns.GPSRoute.AVOID_KIND or {}
@@ -2285,7 +2304,7 @@ local function OtherWays(route)
         local way = label or WayOf(steps)
         if found[way] then return end
         found[way] = true
-        ways[#ways + 1] = { way = way, total = total, avoid = avoid, base = shown }
+        ways[#ways + 1] = { way = way, total = total, avoid = avoid, base = shown, lines = GPS.WayLines(steps) }
     end
     if offer then
         -- A route that jumps down a ledge: the way without, for who would rather not.
@@ -2303,7 +2322,8 @@ local function OtherWays(route)
         local steps, total = GPS:BuildStops(route, route.via, avoid, true)
         local name = steps and GPS.UsesHearth(steps)
         if name and total and shown and total < shown then
-            ways[#ways + 1] = { way = "hearth", name = name, total = total, avoid = avoid, base = shown }
+            ways[#ways + 1] = { way = "hearth", name = name, total = total, avoid = avoid, base = shown,
+                                lines = GPS.WayLines(steps) }
         end
     end
     -- A dungeon's teleport, held back from the route by its 8 h cooldown:
@@ -2315,7 +2335,8 @@ local function OtherWays(route)
         local steps, total = GPS:BuildStops(route, route.via, avoid, true)
         local name = steps and GPS.UsesDungeon(steps)
         if name and total and shown and total <= shown - GPS.DUNGEON_SAVE then
-            ways[#ways + 1] = { way = "dungeon", name = name, total = total, avoid = avoid, base = shown }
+            ways[#ways + 1] = { way = "dungeon", name = name, total = total, avoid = avoid, base = shown,
+                                lines = GPS.WayLines(steps) }
         end
     end
     -- Through the creatures the danger setting walks around, and off the
@@ -2328,7 +2349,7 @@ local function OtherWays(route)
         local steps, total = GPS:BuildStops(route, route.via, avoid, true)
         -- Worth it from 15 s saved.
         if steps and total and shown and total <= shown - 15 then
-            ways[#ways + 1] = { way = "cut", total = total, avoid = avoid, base = shown }
+            ways[#ways + 1] = { way = "cut", total = total, avoid = avoid, base = shown, lines = GPS.WayLines(steps) }
         end
     end
     -- A transport the player's own Avoid switches leave out, offered when it
@@ -2345,7 +2366,8 @@ local function OtherWays(route)
             local steps, total = GPS:BuildStops(route, route.via, avoid, true)
             local by = steps and WayOf(steps)
             if by and by ~= "walk" and total and shown and total <= shown - 15 then
-                ways[#ways + 1] = { way = "avoided", by = by, total = total, avoid = avoid, base = shown }
+                ways[#ways + 1] = { way = "avoided", by = by, total = total, avoid = avoid, base = shown,
+                                    lines = GPS.WayLines(steps) }
             end
         end
     end
@@ -3042,6 +3064,10 @@ local function TipEnter(self)
         for _, text in ipairs(way) do GameTooltip:AddLine("- " .. text, 0.8, 0.8, 0.8, true) end
         GameTooltip:AddLine(L["GPS_ADVICE_ADD_STOP_TT"], 1, 1, 1, true)
     elseif not (tip and tip.sync) then
+        -- Another way: how it goes, step by step, then what a click does.
+        for _, text in ipairs(tip and tip.other and tip.other.lines or {}) do
+            GameTooltip:AddLine("- " .. text, 0.8, 0.8, 0.8, true)
+        end
         GameTooltip:AddLine(L[key], 1, 1, 1, true)
     end
     GameTooltip:Show()
