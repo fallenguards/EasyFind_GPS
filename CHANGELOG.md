@@ -4,6 +4,26 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.17.0] - 2026-12-15
+
+### Added
+- **Voidstorm and Harandar**: once the story opens Silvermoon's Portal to Voidstorm and Rootway to Harandar, routes go there through them, and between the two zones by their portals
+- **Dungeon teleports**: for a character with dungeon teleports, the Teleports setting has three choices: Every teleport, All but dungeon teleports (the default) and No teleports. With All but dungeon teleports, routes leave out teleports with a long cooldown and a line under the route offers one when it saves a few minutes
+- **Hide a suggestion**: each suggestion under a route has an X to hide it for that route; Suggest dungeon teleports when faster turns those off for good
+- **Target buttons switch**: the Target buttons under the GPS arrow turn off in the GPS settings or from their right-click menu. Off, the key binding still targets
+- **Settings page**: every GPS setting has its row on the GPS settings page
+
+### Changed
+- **Other ways**: hovering another way lists how it goes, step by step
+
+### Fixed
+- **Target buttons**: the pair under the arrow no longer overlaps
+- **Beacon**: no beacon over your character for a quest the game shows nowhere on the map
+- **Search boxes**: typing in the GPS search boxes no longer stutters
+- **Pop-out**: the ways' icons no longer cover the quest log's border
+
+---
+
 ## [1.16.0] - 2026-12-11
 
 ### Added
