@@ -12,7 +12,7 @@ package.path = ROOT .. "/tests/?.lua;" .. package.path
 local H = require("Harness")
 local Inflate = require("Inflate")
 
--- Node ids are the same in every client's data.
+-- Node ids are the same in every client's data; retail adds its own below.
 local CASES = {
     { "Orgrimmar > Thunder Bluff", 23, 22, "Horde" },
     { "Orgrimmar > Undercity", 23, 11, "Horde" },
@@ -32,7 +32,22 @@ local CASES = {
     { "Stormwind > Booty Bay", 2, 19, "Alliance" },
 }
 
+-- Retail's own (Midnight): a zone reached only by portal has no flight point
+-- in the data, so its end is a map spot.
+local VOIDSTORM = { n = "Locus Point, Voidstorm", m = 2405, x = 0.4227, y = 0.7372, ci = 2771, wx = 657, wy = 504 }
+local HARANDAR = { n = "Har'kuai, Harandar", m = 2413, x = 0.6461, y = 0.2314, ci = 2694, wx = 1359, wy = -1314 }
+local RETAIL_CASES = {
+    { "Silvermoon > Voidstorm", 3131, VOIDSTORM, "Horde" },
+    { "Silvermoon > Harandar", 3131, HARANDAR, "Alliance" },
+    { "Orgrimmar > Voidstorm", 23, VOIDSTORM, "Horde" },
+    { "Stormwind > Harandar", 2, HARANDAR, "Alliance" },
+    { "Stormwind > Silvermoon", 2, 3131, "Alliance" },
+    { "Orgrimmar > Zul'Aman", 23, 3127, "Horde" },
+}
+
 local CLIENTS = {
+    { name = "retail", caps = "retail", data = "Data.lua", cases = RETAIL_CASES,
+      files = { "Walk_EasternKingdoms.lua", "Walk_Kalimdor.lua", "Buildings.lua", "Portals_Client.lua" } },
     { name = "forever", caps = "forever", data = "Data_Forever.lua",
       files = { "Walk_EasternKingdoms.lua", "Walk_Kalimdor.lua", "Floors_Forever.lua" } },
     { name = "era", caps = "era", data = "Data_Era.lua",
@@ -85,15 +100,21 @@ local function Engine(client)
     for _, f in ipairs(files) do
         if Exists(f) then H.loadModule(f, env, ns) end
     end
-    for _, node in pairs(ns.GPSData and ns.GPSData.nodes or {}) do
-        spots[node.m .. ":" .. node.x .. ":" .. node.y] = node
+    local function Spot(s) spots[s.m .. ":" .. s.x .. ":" .. s.y] = s end
+    for _, node in pairs(ns.GPSData and ns.GPSData.nodes or {}) do Spot(node) end
+    for _, e in ipairs(ns.GPSData and ns.GPSData.edges or {}) do
+        if e.from and e.from.m then Spot(e.from) end
+        if e.to and e.to.m then Spot(e.to) end
     end
+    Spot(VOIDSTORM)
+    Spot(HARANDAR)
     return env, ns
 end
 
 local function Plan(env, ns, case, flights)
     local nodes = ns.GPSData.nodes
-    local from, to = nodes[case[2]], nodes[case[3]]
+    local function At(p) return type(p) == "table" and p or nodes[p] end
+    local from, to = At(case[2]), At(case[3])
     if not (from and to) then return nil end
     -- The walk caches start empty, as a new route's would.
     H.loadModule("Nav.lua", env, ns)
@@ -117,7 +138,10 @@ end
 for _, client in ipairs(CLIENTS) do
     if Exists(client.data) then
         local env, ns = Engine(client)
-        for _, case in ipairs(CASES) do
+        local cases = {}
+        for _, case in ipairs(CASES) do cases[#cases + 1] = case end
+        for _, case in ipairs(client.cases or {}) do cases[#cases + 1] = case end
+        for _, case in ipairs(cases) do
             for _, flights in ipairs({ true, false }) do
                 local ok, steps, total = pcall(Plan, env, ns, case, flights)   -- warm: the grids decoded once
                 local best = math.huge
