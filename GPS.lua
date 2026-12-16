@@ -7607,7 +7607,11 @@ local function BuildPopout()
                 local gap = 0
                 local field = not route and self.trip and self.trip:IsShown() and self.trip.rows[1]
                 if field and field.box then gap = mmax(0, (field:GetHeight() - field.box:GetHeight()) / 2) end
-                self:SetHeaderPad(8 - gap, above)
+                -- The glyph's row (the folded title, its buttons) is shorter
+                -- than the header row: centered in it.
+                local lift = 0
+                if not (self.trip and self.trip:IsShown()) then lift = (headRow - self.glyph:GetHeight()) / 2 end
+                self:SetHeaderPad(8 - gap + lift, above)
                 self:SetHeight(8 - gap + strip + headRow + 8 - gap)
                 self.list:Hide(); self.eta:Hide(); self.etaTag:Hide(); self.clearBtn:Hide(); self.empty:Hide()
                 if self.search then
