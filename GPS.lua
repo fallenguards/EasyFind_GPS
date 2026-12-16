@@ -7454,8 +7454,10 @@ local function BuildPopout()
             close:SetPoint("RIGHT", self, "TOPRIGHT", -8, -(pad + h / 2))
         end
         if self.headCog then
+            -- In the corner, as far from the top border as from the side; the
+            -- quest log's band reaches further down.
             self.headCog:ClearAllPoints()
-            self.headCog:SetPoint("LEFT", self, "TOPLEFT", 6, -STRIP_MID)
+            self.headCog:SetPoint("TOPLEFT", self, "TOPLEFT", 8, -(8 + StripTop() - 6))
             self.headCog:SetShown(above and GPS.CogsShown())
         end
         -- The ways left out, in the middle of the strip at the map page's
