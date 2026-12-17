@@ -1099,6 +1099,15 @@ function GPS.SetQuestAside(route)
     TrackStep(route.active or 1)
 end
 
+-- A login or reload the game's pin or tracking did not come through: the
+-- step's again. A route let go of keeps the player's own tracking.
+function GPS.RestorePin()
+    local route = Route()
+    local Pin = ns.GPSWorldPin
+    if not (route and Pin) or route.arrived or route.untracked or Pin.Tracked(route) then return end
+    TrackStep(route.active or 1)
+end
+
 local function StopTicker()
     if ticker then
         ticker:Cancel()
@@ -8492,7 +8501,7 @@ loginFrame:RegisterEvent("PLAYER_ALIVE")
 loginFrame:RegisterEvent("PLAYER_UNGHOST")
 loginFrame:RegisterEvent("PLAYER_DEAD")
 loginFrame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
-loginFrame:SetScript("OnEvent", function(self, event, unit, _, spellID)
+loginFrame:SetScript("OnEvent", function(self, event, unit, reloading, spellID)
     if event == "PLAYER_REGEN_ENABLED" then
         Refresh()   -- the cast icons hidden for combat come back
         return
@@ -8538,6 +8547,8 @@ loginFrame:SetScript("OnEvent", function(self, event, unit, _, spellID)
     if event == "PLAYER_ENTERING_WORLD" then
         Utils.SafeAfter(1, GPS.DropOldRoute)
         Utils.SafeAfter(1, GhostOrRisen)
+        -- unit, reloading: the event's first login and reload flags.
+        if unit or reloading then Utils.SafeAfter(1, GPS.RestorePin) end
         if hearthCastAt and GetTime() - hearthCastAt < 90 then
             hearthCastAt = nil
             Utils.SafeAfter(1.5, LearnHearth)
