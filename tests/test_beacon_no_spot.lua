@@ -1,7 +1,7 @@
--- The game's marker with no spot (a quest the client places nowhere,
--- Forever, 2026-12-13): the game clears its own face, and the beacon on it
--- stood over the character. Hidden by the game's own test: no screen spot,
--- or a target Invalid or Disabled.
+-- The game's marker with no spot (a tracked quest the client places
+-- nowhere): hidden by the game's own test, no screen spot or a target
+-- Invalid or Disabled. Asked only of a step that tracks a quest: a pin
+-- shows whatever the target state reads.
 local H = require("Harness")
 
 local function Read(path)
@@ -47,9 +47,11 @@ function tests.noTarget_noScreenSpot_orDisabled_hides()
     H.assertTrue(NoSpot(), "no screen spot")
 end
 
-function tests.update_hidesTheBeaconOnNoSpot()
+function tests.update_asksNoSpotOnlyOfATrackedQuest()
     local src = Read("WorldPin.lua")
-    H.assertTrue(src:find("if NoSpot() or MarkerLeadsElsewhere(current) then\n        frame:Hide()", 1, true) ~= nil)
+    H.assertTrue(src:find("if (route.questTracked and NoSpot()) or MarkerLeadsElsewhere(current) then\n        frame:Hide()",
+        1, true) ~= nil)
+    H.assertTrue(src:find("if NoSpot() or", 1, true) == nil, "a pin's step never asks")
 end
 
 local pass, fail, failures = H.runSuite("BeaconNoSpot", tests)

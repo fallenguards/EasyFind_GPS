@@ -97,6 +97,7 @@ local function Tracked(route)
     end
     return ST.IsSuperTrackingUserWaypoint and ST.IsSuperTrackingUserWaypoint() or false
 end
+WorldPin.Tracked = Tracked
 -- The engine's own navigation region carries the screen position and the
 -- clamping; the game's drawn face (icon, range, arrow) is a separate frame
 -- it anchors there. Ours is anchored the same way, never parented to the
@@ -915,9 +916,8 @@ local function MarkerLeadsElsewhere(step)
 end
 WorldPin.MarkerLeadsElsewhere = MarkerLeadsElsewhere
 
--- The game's marker stands at no spot (a quest this client places nowhere):
--- the game clears its own face then, by the same test, and ours stood over
--- the character (2026-12-13).
+-- The game's marker stands at no spot: a tracked quest this client places
+-- nowhere. The game clears its own face by the same test.
 local function NoSpot()
     local Nav, States = C_Navigation, Enum and Enum.NavigationState
     if not (Nav and Nav.GetTargetState and Nav.HasValidScreenPosition and States) then return false end
@@ -955,9 +955,9 @@ local function Update(dt)
         HideFace(host)
         return
     end
-    -- The game's marker heads for a way out, not the spot, or stands at
-    -- none: neither shows, the arrow and the minimap line still lead.
-    if NoSpot() or MarkerLeadsElsewhere(current) then
+    -- The marker heads for a way out, or the step's quest has no spot:
+    -- neither shows. A pin has its spot whatever the target state reads.
+    if (route.questTracked and NoSpot()) or MarkerLeadsElsewhere(current) then
         frame:Hide()
         HideFace(host)
         return
