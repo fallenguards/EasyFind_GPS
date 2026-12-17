@@ -423,6 +423,13 @@ local function Ends(route, i)
     return StartOf(route, i), step.go or step.arrive
 end
 
+-- Where the shown leg's symbol stands: its end, or for a crossing that
+-- lands off the map, where it is boarded.
+function Preview.SymbolSpot(shown)
+    if shown.b then return shown.b end
+    return CROSSING[shown.step.kind] and shown.a or nil
+end
+
 -- The map's own symbol for what a leg ends at; a way to a flight master or
 -- a dock takes the symbol of the step it leads into.
 local SYMBOL_KEY = { taxi = "flightmaster", boat = "boat", ferry = "boat", zeppelin = "zeppelin", skyship = "skyship",
@@ -979,6 +986,12 @@ local function Draw()
         marks.stopCasing:SetPoint("CENTER", overlay, "TOPLEFT", hovered.b[1], hovered.b[2])
         marks.stopCasing:SetVertexColor(CASING_COLOR[1], CASING_COLOR[2], CASING_COLOR[3], 0.9)
         marks.stopCasing:Show()
+    elseif hovered and symbol and Preview.SymbolSpot(hovered) then
+        -- A crossing that lands off this map: its symbol where it is boarded.
+        local at = Preview.SymbolSpot(hovered)
+        marks.stop:Hide()
+        marks.start:Hide()
+        SetSymbol(marks.symbol, symbol, at[1], at[2], px(SYMBOL))
     else
         marks.stop:Hide()
         marks.symbol:Hide()
