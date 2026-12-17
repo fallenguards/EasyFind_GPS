@@ -4,6 +4,13 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.17.1] - 2026-12-17
+
+### Fixed
+- **Folded GPS window**: folded down to its title bar, the destination's name and the buttons sit in the middle of the bar instead of a little too high
+
+---
+
 ## [1.17.0] - 2026-12-15
 
 ### Added

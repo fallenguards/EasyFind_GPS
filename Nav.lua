@@ -2315,7 +2315,7 @@ function Nav.Path(ci, ax, ay, bx, by, opts)
     for j = 1, #levels do landing[levels[j].v] = true end
     -- Pulled from the start itself: the middle of the player's own cell,
     -- kept always, lay behind him as often as not, and the walk began with
-    -- a stub out and back that turned the arrow round (/efd arrowflip,
+    -- a stub out and back that turned the arrow round (measured on
     -- 2026-12-09: five flips standing outside Booty Bay's tunnel).
     ft[1], fg[1] = Tile(w, keyA), ga
     -- Keeping to roads: a bend on a road goes only while the pulled line

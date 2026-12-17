@@ -482,7 +482,7 @@ local function SplitWalks(steps, dest, origin)
     -- The start's map, or the player's while he stands on the start's
     -- continent: a route previewed on Kalimdor from Booty Bay read its zones
     -- on the Eastern Kingdoms' map, found none and walked to Ashenvale's
-    -- middle (/efd gpssplit, 2026-12-09).
+    -- middle.
     local pci, px, py = PlayerWorldPos()
     local here = origin and origin.m or (pci == ci and C_Map.GetBestMapForUnit("player")) or nil
     for i = 1, #steps do
@@ -5798,7 +5798,7 @@ function Look.LineH(scale)
     return scale and mfloor(Look.LINE * scale + 0.5) or Look.LINE
 end
 
--- Questie's tracker as it draws (`/efd questielook`, in its frame's units):
+-- Questie's tracker as it draws (in its frame's units):
 -- the game's font, the zone line 12 at 10 in, a quest title 10 at 61 (its icons before it),
 -- objectives 10 at 71, a title's row 17 tall, lines 3 apart.
 -- Its quest icon: about 9 across, centered 28 left of its fold button's middle.
@@ -8576,7 +8576,7 @@ loginFrame:SetScript("OnEvent", function(self, event, unit, _, spellID)
     StartTicker()
     -- The arrow, beacon and minimap line start for it now: the plan below
     -- refreshes them only if the planner is free, and at login it may not
-    -- be (the arrow stayed away after a reload, /efd arrowgone, 2026-11-16).
+    -- be (the arrow stayed away after a reload).
     Refresh()
     -- Its walks and other ways as the last session found them: only what
     -- is missing is worked out now.

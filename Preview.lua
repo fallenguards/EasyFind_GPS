@@ -373,7 +373,7 @@ local pen = { n = 0, past = false }
 -- Past the map once, past till the map closes or shows another: asked
 -- afresh each frame, a view on the edge of the game's own (another addon's
 -- world around it) flipped every few frames, and the line beyond the edge
--- came and went (/efd mapline, 2026-12-09: 70 points, 52, 70, twenty
+-- came and went (70 points, 52, 70, twenty
 -- times in 47 s). Drawn past an edge out of view, nothing shows.
 local viewPast = { map = nil, on = false }
 local function ViewPast(mapID)
