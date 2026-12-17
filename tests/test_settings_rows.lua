@@ -37,7 +37,8 @@ local function Rows()
         Route = function() end, Reroute = function() end,
         GAME_ART = {},
         GPS = { CogMode = function() return "hover" end, ApplyCogs = function() end,
-            ThemeHasChrome = function() return false end, IsDocked = function() return false end } }, { __index = env })
+            ThemeHasChrome = function() return false end, IsDocked = function() return false end,
+            HasMapPage = function() return true end } }, { __index = env })
     local rows = assert(load(slice(gpsSrc, "local TEXT_SIZES = ", "\n") .. "\n"
         .. slice(gpsSrc, "function GPS.Avoids()", "\n-- This character's slot")
         .. slice(gpsSrc, "local function PopoutStyle()", "\nlocal VisibleModules")

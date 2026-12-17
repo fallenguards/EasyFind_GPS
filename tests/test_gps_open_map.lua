@@ -7,8 +7,9 @@ local function loadOpen(pageOpens, mapShown)
     local f = assert(io.open(H.Path("GPS.lua"), "rb"))
     local src = f:read("*a")
     f:close()
-    local s = assert(src:find("function GPS:Open()", 1, true), "GPS:Open not found")
-    local _, e = src:find("\nend\r?\n", s)
+    local s = assert(src:find("function GPS.HasMapPage()", 1, true), "GPS.HasMapPage not found")
+    local open = assert(src:find("function GPS:Open()", s, true), "GPS:Open not found")
+    local _, e = src:find("\nend\r?\n", open)
     local GPS = {}
     local shown = false
     local env = setmetatable({

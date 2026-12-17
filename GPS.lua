@@ -2777,10 +2777,20 @@ function GPS:Clear(opts)
     if not (opts and opts.stay) and ns.MapTab and ns.MapTab.ShowSearchView then ns.MapTab:ShowSearchView() end
 end
 
+-- Whether the world map has a GPS page: the Map Search Tab, loaded and on.
+function GPS.HasMapPage()
+    local MapTab = ns.MapTab
+    return MapTab ~= nil and MapTab.ShowPage ~= nil and (MapTab.IsEnabled == nil or MapTab:IsEnabled()) or false
+end
+
 function GPS:Open()
     if ns.MapTab and ns.MapTab.ShowPage and ns.MapTab:ShowPage("gps") then return true end
-    -- The full-screen classic map has no side panel to hold the page: the
-    -- opener shows the map alone, and the route is drawn on it.
+    -- No side panel to hold the page (the full-screen classic map, or no
+    -- Map Search Tab): the map alone, with the route drawn on it.
+    local MapSearch = ns.MapSearch
+    if not GPS.HasMapPage() and not (WorldMapFrame and WorldMapFrame:IsShown()) and MapSearch and MapSearch.OpenMap then
+        MapSearch.OpenMap()
+    end
     return WorldMapFrame ~= nil and WorldMapFrame:IsShown()
 end
 
@@ -4985,9 +4995,14 @@ function GPS.AutoLearnRow()
 end
 
 -- What Extensions' GPS opens: the map page, or the window as it was left.
-function GPS.LaunchesWindow()
+-- With no map page the window is all there is; the choice stays saved.
+function GPS.WantsWindow()
     local db = DB()
     return db and db.gpsLaunchWindow == true or false
+end
+
+function GPS.LaunchesWindow()
+    return GPS.WantsWindow() or not GPS.HasMapPage()
 end
 
 function GPS:Launch()
@@ -5212,8 +5227,10 @@ function GPS.NextOnlyRow()
         end }
 end
 
+-- The window or the map page: a choice only where the page exists.
 function GPS.LaunchRow()
-    return { kind = "check", label = L["GPS_LAUNCH_WINDOW"], tooltip = L["GPS_LAUNCH_WINDOW_TT"], get = GPS.LaunchesWindow,
+    if not GPS.HasMapPage() then return nil end
+    return { kind = "check", label = L["GPS_LAUNCH_WINDOW"], tooltip = L["GPS_LAUNCH_WINDOW_TT"], get = GPS.WantsWindow,
         set = function(v)
             local db = DB()
             if db then db.gpsLaunchWindow = v or nil end
@@ -8277,7 +8294,7 @@ do
                 { "autoLearn", GPS.AutoLearnRow }, { "nextOnly", GPS.NextOnlyRow }, { "launch", GPS.LaunchRow },
                 { "snap", GPS.SnapRow } }) do
             local d = pair[2]()
-            Check(pair[1], d.label, d.tooltip, d.get, d.set)
+            if d then Check(pair[1], d.label, d.tooltip, d.get, d.set) end
         end
         local looks = {}
         for i, look in ipairs(GPS.LOOKS) do looks[i] = { label = L[look[2]], value = look[1] } end
