@@ -4,6 +4,13 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.17.2] - 2026-12-17
+
+### Fixed
+- **Beacon**: routes show their beacon in the world again, after a login or a /reload too
+
+---
+
 ## [1.17.1] - 2026-12-17
 
 ### Fixed
