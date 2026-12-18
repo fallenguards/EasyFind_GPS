@@ -2152,8 +2152,9 @@ function GPS.StopAdded(route, via, tip, steps, total, advice)
     GPS.Replanned(route, steps, total, advice)
     route.via = via
     if route.report and tip.id then route.report.via = tip.id end
-    TrackStep(1)
+    -- On hold for its walks before the surfaces draw it (as GPS.Rerouted).
     if GPS.AfterRoute then GPS.AfterRoute(true) end
+    TrackStep(1)
 end
 
 -- What the navigation is doing right now, for the dev command.
@@ -2620,8 +2621,8 @@ function GPS:TakeOtherWay(other)
             GPS.Replanned(route, steps, total, advice)
             route.wayAvoid, route.others = other.avoid, nil
             route.avoidKey = GPS.AvoidKey(route.wayAvoid)
-            TrackStep(1)
             AfterRoute()
+            TrackStep(1)
         end)
 end
 
@@ -7931,8 +7932,8 @@ local function RecordKnownFlights()
         -- The other ways were worked out for the old steps.
         route.others = nil
         GPS.Replanned(route, steps, total, advice)
-        TrackStep(1)
         AfterRoute()
+        TrackStep(1)
     end)
 end
 

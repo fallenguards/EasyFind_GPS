@@ -250,7 +250,10 @@ end
 local StackFollow
 
 local function Update()
-    local px, py, ax, ay, left = Aim()
+    -- Read before the aim: the follower's walk request can put the route on hold.
+    local route = Route()
+    local px, py, ax, ay, left
+    if route then px, py, ax, ay, left = Aim() end
     local facing = px and GetPlayerFacing and GetPlayerFacing()
     local bearing = facing and not (issecretvalue and issecretvalue(facing)) and Bearing(aimCi, px, py, ax, ay)
     if not bearing then
@@ -262,7 +265,7 @@ local function Update()
     -- Facing turns from north toward west too; the art points down at rest.
     art:SetRotation(bearing - facing + mpi)
     local Pin = ns.GPSWorldPin
-    local text, line, trip, note = Pin.PlateLines(Route(), left)
+    local text, line, trip, note = Pin.PlateLines(route, left)
     plate:SetShown(text ~= nil)
     if text then Pin.FillPlate(plate, text, line, trip, note) end
     frame:Show()

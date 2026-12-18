@@ -140,7 +140,7 @@ local function OpenMap(saved, used)
         TrackStep = function() end,
         AfterRoute = function(onlyDraw) w.after = onlyDraw == nil and "plan other ways" or "draw only" end,
     }, { __index = _G })
-    local chunk = Cut(Source(), "local function RecordKnownFlights()", "\n        AfterRoute()\n    end)\nend\n")
+    local chunk = Cut(Source(), "local function RecordKnownFlights()", "\n        TrackStep(1)\n    end)\nend\n")
         .. "\nreturn RecordKnownFlights"
     assert(load(chunk, "=GPS.lua RecordKnownFlights", "t", env))()()
     return w, engine, c
