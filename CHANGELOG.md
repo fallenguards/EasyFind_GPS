@@ -4,6 +4,13 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.17.3] - 2026-12-18
+
+### Fixed
+- **"attempt to index local 'route'" error**: with the arrow on, this error came up again and again once a route was worked out anew on the way, as when another way is picked, a flight master stop is added or a flight map shows new flight points. The new route now gets its walking paths as well
+
+---
+
 ## [1.17.2] - 2026-12-17
 
 ### Fixed
