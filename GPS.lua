@@ -6952,6 +6952,24 @@ local function CheckFlyoutRow(d)
 end
 GPS.CheckFlyoutRow = CheckFlyoutRow   -- the arrow box's flyout (WorldPin)
 
+-- The arrow box's size in steps (the settings page's slider).
+function GPS.ArrowBoxSizeRow()
+    local db = DB()
+    local current = db and db.gpsArrowTextScale or 100
+    local rows = {}
+    for i, pct in ipairs({ 80, 100, 125, 150, 200 }) do
+        local on = current == pct
+        rows[i] = { text = ("%d%%"):format(pct), icon = on and MENU_CHECK or nil, picked = on, onClick = function()
+            local d = DB()
+            if not d then return end
+            d.gpsArrowTextScale = (pct ~= 100) and pct or nil
+            HideMenus()
+            Refresh()
+        end }
+    end
+    return { text = L["GPS_ARROW_BOX_SIZE_MENU"], submenu = rows }
+end
+
 -- Learning flight paths on the way and the advice lines under the route;
 -- under a line, which steps the list shows (the next alone: the window's).
 function GPS.PlanningMenu(f)
@@ -8104,6 +8122,14 @@ do
             Check(line.key, line.label, nil, function() return GPS.BoxLineShown(line.key) end,
                 function(on) GPS.SetBoxLine(line.key, on) end, Under(L["GPS_BOX_LINES"], line.label))
         end
+        Add("arrowTextSize", L["GPS_ARROW_BOX_SIZE"], nil, { kind = "slider", tooltip = L["GPS_ARROW_BOX_SIZE_TT"],
+            min = 80, max = 200, step = 10,
+            get = function() local d = DB() return d and d.gpsArrowTextScale or 100 end,
+            set = function(v)
+                local d = DB()
+                if d then d.gpsArrowTextScale = (v ~= 100) and v or nil end
+                Refresh()
+            end })
         local marks = { { label = _G["NONE"] or "None", value = 0 } }
         for i = 1, 8 do
             marks[#marks + 1] = { label = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_" .. i .. ":14|t "
@@ -8389,7 +8415,7 @@ do
         PaintSwatches()
 
         Section(L["GPS_SEC_ARROW"])
-        for _, key in ipairs({ "gpsTargetMark", "beacon", "beaconSize", "units" }) do Place(key) end
+        for _, key in ipairs({ "gpsTargetMark", "beacon", "beaconSize", "arrowTextSize", "units" }) do Place(key) end
         Key(L["GPS_TARGET_BIND"], "CLICK EasyFindGPSTarget:LeftButton")
         local lines = {}
         for i, line in ipairs(GPS.BOX_LINES) do lines[i] = line.key end

@@ -350,7 +350,8 @@ function WorldPin.NewPlate(parent)
         local L = ns.L
         local cx, cy = GetCursorPosition()
         if downX and (math.abs(cx - downX) > 4 or math.abs(cy - downY) > 4) then return end
-        local scale = UIParent:GetEffectiveScale()
+        -- The anchor's own scale: the arrow's box is sized by its setting.
+        local scale = menuAnchor:GetEffectiveScale()
         menuAnchor:ClearAllPoints()
         menuAnchor:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", cx / scale, cy / scale)
         local defs = {}
@@ -379,6 +380,8 @@ function WorldPin.NewPlate(parent)
                         get = function() return GPS.BoxLineShown(line.key) end,
                         set = function(on) GPS.SetBoxLine(line.key, on) end })
                 end
+                rows[#rows + 1] = { isSeparator = true }
+                rows[#rows + 1] = GPS.ArrowBoxSizeRow()
                 return rows
             end }
         -- The arrow's plate: unlocked, the arrow takes a plain drag.

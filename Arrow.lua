@@ -139,6 +139,22 @@ local function SavePlace()
     if db then db.gpsArrowPos = { x = cx, y = cy } end
 end
 
+-- The plate under the arrow at the player's text size, its gap to the
+-- arrow kept on screen.
+local PLATE_GAP = 7
+function Arrow.TextScale()
+    local db = DB()
+    return (db and db.gpsArrowTextScale or 100) / 100
+end
+
+function Arrow.ApplyTextSize()
+    if not plate then return end
+    local k = Arrow.TextScale()
+    plate:SetScale(k)
+    plate:ClearAllPoints()
+    plate:SetPoint("TOP", frame, "BOTTOM", 0, -PLATE_GAP / k)
+end
+
 local function Build()
     frame = CreateFrame("Frame", "EasyFindGPSArrow", UIParent)
     frame:SetSize(SIZE, SIZE)
@@ -159,7 +175,7 @@ local function Build()
     art:SetTexture(TEX_ARROW)
     ns.GPSWorldPin.Tint(art, "arrow", 1)
     plate = ns.GPSWorldPin.NewPlate(frame)
-    plate:SetPoint("TOP", frame, "BOTTOM", 0, -7)
+    Arrow.ApplyTextSize()
     -- Clicks pass through to the world; Shift held, the arrow and a grip
     -- over the plate take them to move it. The plate's right-click stays.
     local grip = CreateFrame("Frame", nil, plate)
@@ -1262,6 +1278,7 @@ _G["BINDING_NAME_CLICK EasyFindGPSTarget:LeftButton"] = ns.L["GPS_TARGET_BIND"]
 
 -- A route change or the option flipped: runs only while there is a way to point.
 function Arrow:Refresh()
+    Arrow.ApplyTextSize()
     local route = Route()
     local on = Enabled() and route ~= nil and not route.arrived and not route.untracked
     if on then

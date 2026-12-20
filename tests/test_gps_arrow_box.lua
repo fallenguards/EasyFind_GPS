@@ -27,9 +27,12 @@ local function Box(db)
     local refreshed = 0
     local env = setmetatable({ GPS = {}, DB = function() return db end, L = KEYED_L,
                                Refresh = function() refreshed = refreshed + 1 end,
+                               MENU_CHECK = "check", HideMenus = function() end,
                                Utils = { OffOrNil = function(on) if on then return nil end return false end } },
         { __index = _G })
-    local chunk = Cut(Source("GPS.lua"), "GPS.BOX_LINES = {", "db.gpsArrowText, db.gpsArrowTextWas = nil, nil\nend\n")
+    local src = Source("GPS.lua")
+    local chunk = Cut(src, "GPS.BOX_LINES = {", "db.gpsArrowText, db.gpsArrowTextWas = nil, nil\nend\n")
+        .. Cut(src, "function GPS.ArrowBoxSizeRow()", "\nend\n")
     assert(load(chunk, "=GPS.lua ArrowBox", "t", env))()
     return env.GPS, function() return refreshed end
 end
@@ -64,7 +67,7 @@ local function Line()
 end
 
 -- A plate built with stand-ins, right-clicked: the menu's rows.
-local function MenuOf(gps)
+local function MenuOf(gps, scale)
     local src = Source("WorldPin.lua")
     local s = assert(src:find("\nfunction WorldPin.NewPlate(parent)", 1, true), "NewPlate")
     local _, e = assert(src:find("\n    return p\nend\n", s, true))
@@ -76,10 +79,12 @@ local function MenuOf(gps)
                              "SetShadowColor" }) do
             fr[m] = function() end
         end
+        function fr:SetPoint(_, _, _, x, y) self.at = { x = x, y = y } end
+        function fr:GetEffectiveScale() return scale or 1 end
         function fr:CreateFontString() return Frame() end
         return fr
     end
-    local shown
+    local shown, at
     local L = KEYED_L
     -- GPS.lua's own: a flyout row ticked while on, a click flips it.
     gps.CheckFlyoutRow = gps.CheckFlyoutRow or function(d)
@@ -87,7 +92,7 @@ local function MenuOf(gps)
     end
     local env = setmetatable({
         WorldPin = { ApplyPlateBorder = function() end },
-        ns = { L = L, GPS = gps, ShowTogglePopup = function(_, _, defs) shown = defs end },
+        ns = { L = L, GPS = gps, ShowTogglePopup = function(_, anchor, defs) shown, at = defs, anchor.at end },
         CreateFrame = function() return Frame() end,
         PaintPlate = function() end,
         plates = {},
@@ -99,7 +104,7 @@ local function MenuOf(gps)
     local p = env.WorldPin.NewPlate(Frame())
     p.scripts.OnMouseDown(p, "RightButton")
     p.scripts.OnMouseUp(p, "RightButton")
-    return shown
+    return shown, at
 end
 
 local tests = {}
@@ -233,7 +238,7 @@ function tests.theBoxsSwitches_areInTheFlyoutOffItsRow()
     H.assertEq(checks, 1, "one switch at the top level: the box's")
     local rows, labels = box.rows(), {}
     for _, r in ipairs(rows) do labels[#labels + 1] = r.isSeparator and "-" or r.text end
-    H.assertEq(table.concat(labels, ","), "GPS_PLATE_BORDER_MENU,-,Description,GPS_BOX_THIS_STEP,GPS_BOX_TOTAL,GPS_BOX_WRAP")
+    H.assertEq(table.concat(labels, ","), "GPS_PLATE_BORDER_MENU,-,Description,GPS_BOX_THIS_STEP,GPS_BOX_TOTAL,GPS_BOX_WRAP,-,GPS_ARROW_BOX_SIZE_MENU")
     local total = rows[5]
     H.assertTrue(total.keepOpen, "a click leaves the flyout open")
     H.assertTrue(total.check.get())
@@ -244,6 +249,42 @@ function tests.theBoxsSwitches_areInTheFlyoutOffItsRow()
     box.rows()[5].onClick()
     H.assertNil(db.gpsBoxTotal, "on, nothing stored")
     H.assertEq(refreshed(), 2, "redrawn on each change")
+end
+
+-- The box's size in its flyout: the slider's setting, in steps.
+function tests.theBoxsFlyout_picksItsSize()
+    local db = {}
+    local GPS, refreshed = Box(db)
+    local box
+    for _, def in ipairs(assert(MenuOf(GPS), "a menu")) do
+        if def.label == "GPS_PLATE_SHOWN" then box = def end
+    end
+    local function sizeRow()
+        local rows = box.rows()
+        return rows[#rows]
+    end
+    local picks, labels, ticked = sizeRow().submenu, {}, nil
+    for _, r in ipairs(picks) do
+        labels[#labels + 1] = r.text
+        if r.picked then ticked = r.text end
+    end
+    H.assertEq(table.concat(labels, ","), "80%,100%,125%,150%,200%")
+    H.assertEq(ticked, "100%", "the size in use ticked")
+    picks[4].onClick()
+    H.assertEq(db.gpsArrowTextScale, 150, "stored where the slider keeps it")
+    H.assertTrue(sizeRow().submenu[4].picked, "listed anew, ticked")
+    H.assertEq(refreshed(), 1, "redrawn at once")
+    sizeRow().submenu[2].onClick()
+    H.assertNil(db.gpsArrowTextScale, "back to 100: nothing stored")
+end
+
+-- The menu opens at the cursor whatever the box's size.
+function tests.theMenu_opensAtTheCursor_onAScaledBox()
+    for _, scale in ipairs({ 0.8, 1, 2 }) do
+        local _, at = MenuOf(Box({}), scale)
+        H.assertEq(at.x * scale, 100, "the cursor's x on screen")
+        H.assertEq(at.y * scale, 100, "and its y")
+    end
 end
 
 -- Hidden and shown again, the box keeps the lines it was set to.
@@ -333,6 +374,40 @@ function tests.offTheBoxSaysNothing()
         "PlateLines: nothing with the box off")
     H.assertTrue(src:find("plate:SetShown(text ~= nil)", 1, true) ~= nil, "the beacon's box hides on nothing")
     H.assertTrue(Source("Arrow.lua"):find("plate:SetShown(text ~= nil)", 1, true) ~= nil, "and the arrow's")
+end
+
+-- The text size: the plate scales whole, its gap to the arrow kept on screen.
+local function TextSize(db)
+    local plate = { points = {} }
+    function plate:SetScale(k) self.scale = k end
+    function plate:ClearAllPoints() self.points = {} end
+    function plate:SetPoint(_, _, _, x, y) self.points[#self.points + 1] = { x = x, y = y } end
+    local env = setmetatable({ Arrow = {}, plate = plate, frame = {}, DB = function() return db end },
+        { __index = _G })
+    local chunk = Cut(Source("Arrow.lua"), "local PLATE_GAP = 7", '-PLATE_GAP / k)\nend\n')
+    assert(load(chunk, "=Arrow.lua text size", "t", env))()
+    env.Arrow.ApplyTextSize()
+    return plate
+end
+
+function tests.theTextSize_scalesThePlate_keepingItsGap()
+    local plate = TextSize({})
+    H.assertEq(plate.scale, 1, "unset: as it was")
+    H.assertEq(plate.points[1].y, -7)
+    plate = TextSize({ gpsArrowTextScale = 150 })
+    H.assertEq(plate.scale, 1.5)
+    H.assertEq(#plate.points, 1, "placed once, afresh")
+    H.assertTrue(math.abs(plate.points[1].y * plate.scale + 7) < 1e-9, "7 below the arrow on screen")
+end
+
+function tests.theTextSize_hasItsRowAndTakesEffectAtOnce()
+    local gps, arrow = Source("GPS.lua"), Source("Arrow.lua")
+    H.assertNotNil(gps:find('Add("arrowTextSize", L["GPS_ARROW_BOX_SIZE"]', 1, true), "the settings row")
+    H.assertNotNil(gps:find("d.gpsArrowTextScale = (v ~= 100) and v or nil", 1, true), "stored only off 100")
+    H.assertNotNil(Cut(arrow, "function Arrow:Refresh()", "\nend\n"):find("Arrow.ApplyTextSize()", 1, true),
+        "the refresh after a change applies it")
+    H.assertNotNil(Cut(arrow, "local function Build()", "\nend\n"):find("Arrow.ApplyTextSize()", 1, true),
+        "the plate is built at it")
 end
 
 local pass, fail, failures = H.runSuite("GPSArrowBox", tests)
