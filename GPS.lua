@@ -3370,6 +3370,38 @@ local function FromRow(container)
     return row
 end
 
+-- Where a step number's ink starts in its box: the warnings above the
+-- steps line up with it.
+function GPS.NumberInset(container, scale)
+    local probe = container.list.numProbe
+    if not probe then
+        probe = container.list:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+        probe:Hide()
+        container.list.numProbe = probe
+    end
+    ScaleFont(probe, "GameFontNormalSmall", scale and MAP_STEP_PX * scale)
+    probe:SetText("1.")
+    local numW = scale and mfloor(18 * scale + 0.5) or 18
+    return mmax(0, numW - (probe:GetStringWidth() or 0))
+end
+
+-- A tip under a step lines up with the step's text; one above the steps
+-- with the danger line, its X too. The text's width.
+function GPS.PlaceTipText(row, container, scale, listW, room)
+    local inset = row.tip.lead and GPS.NumberInset(container, scale)
+    row.text:ClearAllPoints()
+    row.text:SetPoint("TOPLEFT", row, "TOPLEFT", inset and 6 + inset or 30, -4)
+    if row.close then
+        row.close:ClearAllPoints()
+        if inset then
+            row.close:SetPoint("TOPRIGHT", row, "TOPRIGHT", -8, -5)
+        else
+            row.close:SetPoint("TOPLEFT", row.text, "TOPRIGHT", 4, -1)
+        end
+    end
+    return mmax(40, inset and listW - 30 - inset or listW - 36 - room)
+end
+
 local function Render(container)
     local route = GPS.ShownRoute()
     SearchHint(container)
@@ -3493,18 +3525,7 @@ local function Render(container)
             row.fontScale = scale or 0
             ScaleFont(row.text, "GameFontHighlightSmall", scale and MAP_STEP_PX * scale)
         end
-        -- The text starts where a step number's ink does: the number box's
-        -- right edge less one number's width, measured in the numbers' font.
-        local probe = container.list.numProbe
-        if not probe then
-            probe = container.list:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-            probe:Hide()
-            container.list.numProbe = probe
-        end
-        ScaleFont(probe, "GameFontNormalSmall", scale and MAP_STEP_PX * scale)
-        probe:SetText("1.")
-        local numW = scale and mfloor(18 * scale + 0.5) or 18
-        local inset = mmax(0, numW - (probe:GetStringWidth() or 0))
+        local inset = GPS.NumberInset(container, scale)
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", container.list, "TOPLEFT", 6 + inset, -y - 4 + offset)
         row:SetPoint("RIGHT", container.list, "RIGHT", -8, 0)
@@ -3532,7 +3553,7 @@ local function Render(container)
                 row.fontScale = scale or 0
                 ScaleFont(row.text, "GameFontHighlightSmall", scale and (MAP_STEP_PX - 1) * scale)
             end
-            row.text:SetWidth(mmax(40, listW - 36 - room))
+            row.text:SetWidth(GPS.PlaceTipText(row, container, scale, listW, room))
             row.text:SetText(list[t].text)
             row.text:SetTextColor(unpack(list[t].sync and GPS.WARN_RGB or GPS.Ink(container).aside))
             local rowH = mmax(rowBase, (row.text:GetStringHeight() or 0) + 8)

@@ -118,6 +118,26 @@ function tests.theWarningLeads_aboveTheSteps()
         "the lead lines are placed before the first step")
 end
 
+-- Above the steps no step's text stands beside it: the warning starts and
+-- ends where the danger line does; the same row under a step is set in.
+function tests.theWarning_linesUpWithTheDangerLine()
+    local env = setmetatable({ GPS = { NumberInset = function() return 5 end }, mmax = math.max }, { __index = _G })
+    assert(load(Cut(Source(), "function GPS.PlaceTipText(", "\n    return mmax(40, inset and listW - 30 - inset or listW - 36 - room)\nend\n"),
+        "=GPS.lua tip text", "t", env))()
+    local function Part()
+        return { ClearAllPoints = function(self) self.at = nil end, SetPoint = function(self, ...) self.at = { ... } end }
+    end
+    local row = { tip = { lead = true }, text = Part(), close = Part() }
+    H.assertEq(env.GPS.PlaceTipText(row, {}, nil, 300, 14), 265, "the danger line's width")
+    H.assertEq(row.text.at[4], 11, "the danger line's left edge")
+    H.assertEq(row.close.at[1], "TOPRIGHT", "its X at the danger line's")
+    H.assertEq(row.close.at[4], -8, "its X at the danger line's")
+    row.tip = {}
+    H.assertEq(env.GPS.PlaceTipText(row, {}, nil, 300, 14), 250, "under a step, as before")
+    H.assertEq(row.text.at[4], 30, "with the step's text")
+    H.assertEq(row.close.at[2], row.text, "its X after the text")
+end
+
 -- Opening a flight master's map: the route is planned again when the map
 -- shows points the planner did not have (a new player's first map, or a
 -- record set aside by /efd gpsfresh); not when nothing is new.
