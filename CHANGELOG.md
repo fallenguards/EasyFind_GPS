@@ -4,6 +4,13 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.18.1] - 2026-12-22
+
+### Fixed
+- **Undercity**: routes inside the city no longer lead out to the surface and back in through the sewers when your destination is a few steps away
+
+---
+
 ## [1.18.0] - 2026-12-22
 
 ### Added
