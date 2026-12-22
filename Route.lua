@@ -2074,7 +2074,7 @@ end
 -- Floors.lua, the Walk files' sizes; tests/test_kept_walk_rules.lua holds
 -- it to them): a change there finds kept walks again, in development too
 -- (a walk out of a mine came back straight after its fix, 2026-11-25).
-local KEPT_WALK_RULES = "9efed24f"
+local KEPT_WALK_RULES = "c8a3b0a5"
 local KEPT_WALK_VER
 do
     local Meta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata

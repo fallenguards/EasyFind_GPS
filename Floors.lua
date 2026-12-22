@@ -309,6 +309,23 @@ function Floors.Score(ci, key, cell, rank, w)
     return -mabs(h - w.z) * Z_WEIGHT, mabs(h - w.z) <= LEVEL_YARDS
 end
 
+-- True where the rank-th floor of a cell is the land over a city and the
+-- client names a floor under it: the player is on that one.
+function Floors.OverNamed(ci, key, cell, rank, x, y)
+    local flat, at = Cell(ci, key, cell)
+    if not (flat and rank >= 0 and rank < flat[at] and flat[at + 2 + 2 * rank] == 0 and GetSubZoneText) then return false end
+    Floors.held = Tile(ci, key)   -- the decoded tiles are weak: keep this one
+    local city = City(Data(ci), x, y)
+    if not city then return false end
+    local sub, zone = GetSubZoneText() or "", GetZoneText and GetZoneText() or ""
+    local h = flat[at + 1 + 2 * rank]
+    for r = 0, flat[at] - 1 do
+        local k = flat[at + 2 + 2 * r]
+        if k ~= 0 and k ~= ZONE_NAME and h - flat[at + 1 + 2 * r] > LEVEL_YARDS and Named(city, k, sub, zone) then return true end
+    end
+    return false
+end
+
 -- True unless a floor of a stacked cell lies at another level than want.
 function Floors.OnLevel(ci, key, cell, rank, w)
     if not (w and w.z) or w.sub then return true end

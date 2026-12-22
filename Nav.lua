@@ -1313,6 +1313,19 @@ local function NearLift(ci, x, y)
     return false
 end
 
+-- Whether the carried floor is the land over the place the client names
+-- (located there before the name was known, it stayed: the walk to
+-- Undercity's battlemaster led out and in through the sewers).
+local function Misplaced()
+    local w = track.g and worlds[track.ci]
+    local t = w and w.tiles[track.key]
+    if not (t and Floors and Floors.OverNamed) then return false end
+    local key, sx, sy = TileOf(track.x, track.y)
+    if key ~= track.key then return false end
+    local cc = mfloor((track.x - sx) / w.cell) * w.N + mfloor((track.y - sy) / w.cell)
+    return Floors.OverNamed(track.ci, key, cc, track.g - U16(t.cf, cc + 1), track.x, track.y)
+end
+
 -- (x, y) is where he stands on continent ci now: his floor follows him
 -- there from where he stood, by the links (walked, else dropped); a move
 -- the links cannot follow (a lift, a teleport, a long gap) takes the floor
@@ -1326,6 +1339,8 @@ function Nav.Track(ci, x, y)
         track.ci, track.g, track.saved, track.how = nil, nil, nil, w and x and "lift" or "off"
         return
     end
+    local wrong = Misplaced()
+    if wrong then track.g = nil end
     local saved = track.saved
     if saved and not track.g then
         track.saved = nil
@@ -1356,6 +1371,8 @@ function Nav.Track(ci, x, y)
     end
     local t, g = Locate(w, x, y)
     track.ci, track.key, track.g, track.x, track.y, track.how = ci, t and t.key, g, x, y, "located"
+    -- The route was planned from the wrong floor.
+    if wrong and g and ns.GPS and ns.GPS.PlanAgain then ns.GPS.PlanAgain() end
 end
 
 -- His floor where (x, y) is where he stands, else nil.
@@ -1420,7 +1437,9 @@ function Nav.TrackTick()
         local G = ns.GPS
         local ci, x, y
         if G and G.PlayerWorldPos then ci, x, y = G.PlayerWorldPos() end
-        if track.g and ci == track.ci and x and mabs(x - track.x) < 0.5 and mabs(y - track.y) < 0.5 then return end
+        if track.g and ci == track.ci and x and mabs(x - track.x) < 0.5 and mabs(y - track.y) < 0.5 and not Misplaced() then
+            return
+        end
         track.nci, track.nx, track.ny, track.busy = ci, x, y, true
     end
     track.co = track.co or coroutine.create(TrackLoop)
