@@ -155,6 +155,28 @@ function Arrow.ApplyTextSize()
     plate:SetPoint("TOP", frame, "BOTTOM", 0, -PLATE_GAP / k)
 end
 
+-- The arrow's center on UIParent, shown or not: where it was put, else home.
+function Arrow.Spot()
+    local db = DB()
+    local pos = db and db.gpsArrowPos
+    if pos and pos.x and pos.y then return pos.x, pos.y end
+    local w, h = UIParent:GetSize()
+    return w / 2, h / 2 + HOME_Y
+end
+
+function Arrow.ShowsPlate()
+    return frame ~= nil and frame:IsShown() and plate:IsShown()
+end
+
+-- A box in the place of the arrow's (the flight timer's), at its text size.
+function Arrow.PlaceBox(box)
+    local k = Arrow.TextScale()
+    local x, y = Arrow.Spot()
+    box:SetScale(k)
+    box:ClearAllPoints()
+    box:SetPoint("TOP", UIParent, "BOTTOMLEFT", x / k, (y - SIZE / 2 - PLATE_GAP) / k)
+end
+
 local function Build()
     frame = CreateFrame("Frame", "EasyFindGPSArrow", UIParent)
     frame:SetSize(SIZE, SIZE)
@@ -969,11 +991,7 @@ local function TargetPlace()
         local reach = math.max(0, -below) * s + (target.firstTop or 0)
         return math.floor(cx * s + 0.5), math.floor(bottom * s - reach + 0.5) - 4
     end
-    local db = DB()
-    local pos = db and db.gpsArrowPos
-    if pos and pos.x and pos.y then return pos.x, pos.y end
-    local w, h = UIParent:GetSize()
-    return w / 2, h / 2 + HOME_Y
+    return Arrow.Spot()
 end
 
 -- The rows: the guide's creatures (none set: the quest's), then the

@@ -66,7 +66,7 @@ read_globals = {
     "ClassicUIForeverAPI",
 
     -- GPS: travel, taxi, character state
-    "GetBindLocation", "UnitOnTaxi", "GetTaxiMapID", "IsMounted", "IsFlying", "IsSwimming", "UnitIsGhost", "UnitIsDeadOrGhost", "C_DeathInfo",
+    "GetBindLocation", "UnitOnTaxi", "GetTaxiMapID", "GetNumRoutes", "TaxiGetNodeSlot", "IsMounted", "IsFlying", "IsSwimming", "UnitIsGhost", "UnitIsDeadOrGhost", "C_DeathInfo",
     "UnitLevel", "UnitRace", "C_QuestLog", "C_Covenants", "MenuResponse",
     "SEARCH", "QUEST_DASH", "IN_GAME_NAVIGATION_RANGE",
     "GetRealZoneText", "EventRegistry", "C_EncodingUtil", "GetServerTime",

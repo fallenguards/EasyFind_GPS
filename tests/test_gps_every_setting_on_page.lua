@@ -29,6 +29,7 @@ local STATE = {
     gpsDockSlot = "the section's place in the tracker",
     gpsWatchSlot = "the section's place in the quest watch",
     gpsFlown = "flight paths learned",
+    gpsFlightNow = "the flight under way, kept through a reload",
     gpsHearth = "where the hearth landed last",
     gpsPopout = "where the window was dragged",
     gpsPopoutSize = "the window's size",

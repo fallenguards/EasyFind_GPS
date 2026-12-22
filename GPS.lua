@@ -1226,7 +1226,7 @@ local function RemainingSeconds(route)
                 moved = closing.d ~= nil and (closing.d - d > 0.5 or d - closing.d > 0.5)
                 closing.d = d
                 if onTaxi then
-                    total = Engine:TravelSeconds(d, { taxi = true })
+                    total = (ns.GPSFlights and ns.GPSFlights.Remaining()) or Engine:TravelSeconds(d, { taxi = true })
                 else
                     walkOpts.wind = step.wind
                     total = Engine:TravelSeconds(d, walkOpts) + (step.edgeSec or 0)
@@ -8130,6 +8130,7 @@ do
                 if d then d.gpsArrowTextScale = (v ~= 100) and v or nil end
                 Refresh()
             end })
+        Switch("gpsFlightTimer", L["GPS_FLIGHT_TIMER"], L["GPS_FLIGHT_TIMER_TT"], Refresh)
         local marks = { { label = _G["NONE"] or "None", value = 0 } }
         for i = 1, 8 do
             marks[#marks + 1] = { label = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_" .. i .. ":14|t "
@@ -8420,7 +8421,7 @@ do
         local lines = {}
         for i, line in ipairs(GPS.BOX_LINES) do lines[i] = line.key end
         Ticks(L["GPS_BOX_LINES"], lines)
-        for _, key in ipairs({ "gpsArrow", "gpsArrowBox", "plateBorder", "gpsBeaconRise", "gpsBeaconHeight",
+        for _, key in ipairs({ "gpsArrow", "gpsArrowBox", "gpsFlightTimer", "plateBorder", "gpsBeaconRise", "gpsBeaconHeight",
                 "arrowUnlocked", "targetButtons", "targetPairs", "useIcons" }) do
             Place(key)
         end

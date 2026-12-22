@@ -453,8 +453,9 @@ function WorldPin.FillPlate(p, text, sub, sub2, note)
 end
 
 -- What the plate says, each line by its switch: the step; "This step: 119
--- yds, 1 min"; the time for the whole trip, when more steps follow; and an
--- extension's line. Nothing with the box off or every line empty.
+-- yds, 1 min" (on a flight, the flight timer's countdown); the time for the
+-- whole trip, when more steps follow; and an extension's line. Nothing with
+-- the box off or every line empty.
 function WorldPin.PlateLines(route, yards)
     local GPS = ns.GPS
     if not (GPS and GPS.ArrowBoxShown()) then return nil end
@@ -467,7 +468,10 @@ function WorldPin.PlateLines(route, yards)
     end
     local note = GPS.status or ""
     local Eta = GPS.EtaText
-    if GPS.BoxLineShown("gpsBoxThisStep") then
+    local landing = ns.GPSFlights and ns.GPSFlights.LandingLine()
+    if landing then
+        line = landing
+    elseif GPS.BoxLineShown("gpsBoxThisStep") then
         local range = yards and yards > 0 and GPS.DistanceText(yards) or nil
         local left = Eta and (route.stepEta or (step and step.sec))
         local time = left and left > 0 and Eta(left) or nil
