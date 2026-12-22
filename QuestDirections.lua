@@ -512,6 +512,7 @@ function GPS.FollowPicked(questID, route)
     if running and (mode ~= "always" or route.dest.questID == questID) then return false end
     local dest = GPS.QuestStep(questID)
     if not dest then return false end
+    if mode == "always" then dest.leader = "quest" end
     -- Started by tracking, not asked for: nothing opens, the arrow leads.
     Navigate(dest, { quiet = true })
     return true
@@ -552,6 +553,7 @@ function QuestNext.Check()
     end
     local dest = GPS.QuestStep(questID)
     if not dest then return end
+    dest.leader = route.dest.leader
     Navigate(dest, { quiet = true })
     local now = GPS.CurrentRoute and GPS.CurrentRoute()
     if now then now.questSig = sig end
@@ -594,6 +596,7 @@ function Follow.Sync()
     local dest = GPS.QuestStep(questID)
     if not dest then return end
     Follow.quest, Follow.sig = questID, sig
+    dest.leader = "quest"
     Navigate(dest, { quiet = true })
 end
 

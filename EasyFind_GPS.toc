@@ -8,6 +8,7 @@
 ## Group: EasyFind
 ## Category: UI
 ## Dependencies: EasyFind
+## OptionalDeps: TomTom
 ## DefaultState: enabled
 
 Locales/enUS.lua
@@ -64,4 +65,5 @@ AvoidRow.lua
 Trip.lua
 MapClick.lua
 QuestDirections.lua
+TomTom.lua
 Writs.lua

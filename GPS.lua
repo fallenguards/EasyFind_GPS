@@ -353,11 +353,12 @@ local function Destination(data)
     -- (a guide followed moves straight on); hold: a trip's stop the route
     -- never moves past on its own (a guide's, till the guide moves on);
     -- direct: led there in a straight line, no way planned (a guide's
-    -- step that glides or flies to its spot).
+    -- step that glides or flies to its spot); leader: what set the end
+    -- ("tomtom", or "quest" where quests are always followed).
     local dest = { name = data.destName or data.name, icon = data.icon, category = data.category, displayID = data.displayID,
                    step = type(data.step) == "string" and data.step or nil, questMark = data.questMark,
                    questID = data.questID, followGUID = data.followGUID, quietArrival = data.quietArrival or nil,
-                   hold = data.hold or nil, direct = data.direct or nil }
+                   hold = data.hold or nil, direct = data.direct or nil, leader = data.leader }
     if data.npcName then
         dest.npc = data.npcName
     elseif data.npcID or data.category == "npc" then
@@ -682,6 +683,7 @@ local function Refresh()
     if ns.GPSWorldPin then ns.GPSWorldPin:Refresh() end
     if ns.GPSArrow then ns.GPSArrow:Refresh() end
     if ns.GPSMinimap then ns.GPSMinimap:Refresh() end
+    if GPS.TomTom then GPS.TomTom.Fade() end
 end
 GPS.RefreshSurfaces = Refresh
 
@@ -8318,6 +8320,7 @@ do
             Check("useIcons", L["GPS_USE_ICONS"], L["GPS_USE_ICONS_TT"], Arrow.UseIcons, Arrow.SetUseIcons)
             Check("targetPairs", L["GPS_TARGET_PAIRS"], L["GPS_TARGET_PAIRS_TT"], Arrow.TargetPairs, Arrow.SetTargetPairs)
         end
+        if GPS.TomTom then GPS.TomTom.AddRows(Check) end
         return rows
     end
 
@@ -8467,6 +8470,11 @@ do
         Section(L["GPS_SEC_WINDOW"])
         for _, key in ipairs({ "textSize", "gpsCog", "style", "rim" }) do Place(key) end
         for _, key in ipairs({ "autoClose", "hideDone", "gpsRowButton", "nextOnly", "launch", "snap" }) do Place(key) end
+
+        if rows.tomtomFollow then
+            Section("TomTom")
+            for _, key in ipairs(GPS.TomTom.ROWS) do Place(key) end
+        end
     end
 end
 
