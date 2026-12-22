@@ -4,6 +4,19 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.18.0] - 2026-12-22
+
+### Added
+- **Flight timer**: on a flight path, the time left to landing counts down in the box under the arrow, or in the arrow's place when no route is up. Toggle off Flight timer in the GPS settings to hide it
+- **Arrow box size**: the box under the arrow and its text can be made smaller or up to twice as big, with Arrow box size in the GPS settings or Size in the box's right-click menu
+
+### Fixed
+- **Cenarion Enclave in Darnassus**: routes to the druid and hunter trainers there follow a walkable way instead of a straight line across the city
+- **Darnassus to The Exodar on TBC**: routes no longer send you to a portal that isn't there. They go by Rut'theran Village and the boats
+- **Flight master message**: the message above the steps that asks you to open a flight master's map lines up with the rest of the list
+
+---
+
 ## [1.17.3] - 2026-12-18
 
 ### Fixed
