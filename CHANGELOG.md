@@ -4,6 +4,20 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.19.0] - 2026-12-23
+
+### Added
+- **Follow TomTom's arrow**: with TomTom installed, the GPS can give you directions to the waypoint TomTom's arrow points at, including one another addon sets. TomTom's arrow hides on the way. Toggle on Follow TomTom's arrow in the GPS settings
+- **Set a TomTom waypoint too**: a route you start can also set a TomTom waypoint at its end, which goes away with the route. Toggle on Set a TomTom waypoint too in the GPS settings
+
+### Fixed
+- **Keep to the roads**: directions to zeppelins, boats and flight masters no longer send you the wrong way down the road and back
+- **Jumps down and lifts**: a route that can use one no longer misses the faster way
+- **Elevators**: a route no longer ends at an elevator when your destination is right above or below it, as in Undercity
+- **Zeppelins and boats on the map**: a clicked step whose ride lands on another map shows its symbol where you board
+
+---
+
 ## [1.18.1] - 2026-12-22
 
 ### Fixed

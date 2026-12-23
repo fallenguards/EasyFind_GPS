@@ -16,6 +16,7 @@ Retail, WoW Forever, Classic Era, TBC Anniversary and Mists Classic.
 - Trips with several stops, a search along the route, and routes shared as a link in chat.
 - A red warning where the route crosses creatures far above your level.
 - On WoW Forever, Classic Era and TBC Anniversary, walks follow the ground: around cliffs and water, down the ledges you can take, and around dangerous ground when you ask.
+- With TomTom installed, directions to the waypoint its arrow points at, and a TomTom waypoint at your route's end, each if you turn it on.
 - A GPS button on EasyFind's search rows and map pins, and Directions on the objective tracker's and the quest log's menus.
 
 ## How to use it
