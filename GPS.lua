@@ -1430,16 +1430,24 @@ end
 -- player stands at, whatever way got him there (flown to the city the
 -- hearth was for): the furthest one. At its spot it is taken up; at where
 -- it lands, the step after it, or the journey's end. A walk's own
--- detours are the reroute's and StepPassed's.
+-- detours are the reroute's and StepPassed's. Past a lift not ridden
+-- nothing counts: its other floor lies right over or under this one.
 function GPS.StepReached(route, ci, px, py)
     local steps, active = route.steps, route.active or 1
     local step = steps[active]
     if not step or step.kind == "travel" or step.corpse then return nil end
     local reach = ARRIVE.yards * ARRIVE.yards
-    for k = #steps, active + 1, -1 do
+    local last, lift = #steps, nil
+    for k = active, #steps do
+        if steps[k].kind == "elevator" then
+            last, lift = k, k
+            break
+        end
+    end
+    for k = last, active + 1, -1 do
         local later = steps[k]
         local aci, ax, ay = PointWorld(later.arrive)
-        if aci == ci and ax and (px - ax) ^ 2 + (py - ay) ^ 2 <= reach then
+        if k ~= lift and aci == ci and ax and (px - ax) ^ 2 + (py - ay) ^ 2 <= reach then
             return steps[k + 1] and k + 1 or "arrive"
         end
         local gci, gx, gy = PointWorld(later.go)

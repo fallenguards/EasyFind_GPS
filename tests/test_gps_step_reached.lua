@@ -69,6 +69,25 @@ function tests.elsewhere_nothingChanges()
     H.assertNil(reached(route, 1, 60, 0), "a walk is the step: its own detours are the reroute's")
 end
 
+-- Undercity's west lift, its hall above and a turn-in 31 yards off below.
+local function LiftRoute()
+    local top, foot = { ci = 0, wx = 1596, wy = 283 }, { ci = 0, wx = 1596, wy = 302 }
+    return { active = 2, dest = { mapID = 1458 }, from = { ci = 0, wx = 1650, wy = 240 }, steps = {
+        { kind = "travel", go = top, arrive = top },
+        { kind = "elevator", go = top, arrive = foot },
+        { kind = "travel", go = { ci = 0, wx = 1566, wy = 276 }, arrive = { ci = 0, wx = 1566, wy = 276 } },
+    } }
+end
+
+function tests.atALift_theFloorBelowIsNotReached()
+    local reached, route = Reached(), LiftRoute()
+    H.assertNil(reached(route, 0, 1596, 283), "at the lift's door, the turn-in under the floor")
+    H.assertNil(reached(route, 0, 1566, 276), "in the hall right over the turn-in")
+    route.steps[1] = { kind = "teleport", arrive = { ci = 0, wx = 1650, wy = 240 } }
+    route.active = 1
+    H.assertEq(reached(route, 0, 1596, 283), 2, "a hearth skipped: the lift is still taken up at its door")
+end
+
 function tests.onTheDestinationsMap_awayFromTheStart_isOffTheRoute()
     local route = Route()
     H.assertTrue(OffRoute(1456)(route, 1, 4000, 200), "in Thunder Bluff, far from where the hearth was planned")
