@@ -4,10 +4,14 @@
 -- none. Per route: whether it planned, its total time, its steps and the
 -- planning time (best of ROUNDS, the walk caches reset each time). Run on
 -- two checkouts and compare (EasyFind dev/tools/prerelease.py).
---   lua <checkout>/tests/route_bench.lua <checkout> [rounds]
--- One tab-separated line a route: client, case, flights, ok, total s, ms, steps.
+-- The world set besides: one flight point in WORLD_EVERY of each faction as
+-- a start, WORLD_OFF yards off it, to one far down the list, under every
+-- setting, planned once and not timed.
+--   lua <checkout>/tests/route_bench.lua <checkout> [rounds] [client] [share n] [of m]
+-- One tab-separated line a route: client, case, setting, ok, total s, ms, steps.
 local ROOT = assert(arg[1], "checkout path")
 local ROUNDS = tonumber(arg[2]) or 3
+local ONLY, SHARE, OF = arg[3], tonumber(arg[4]) or 1, tonumber(arg[5]) or 1
 package.path = ROOT .. "/tests/?.lua;" .. package.path
 local H = require("Harness")
 local Inflate = require("Inflate")
@@ -57,6 +61,19 @@ local CLIENTS = {
     { name = "mists", caps = "mists", data = "Data_Mists.lua",
       files = { "Walk_EasternKingdoms_Mists.lua", "Walk_Kalimdor_Mists.lua" } },
 }
+
+-- What a route is planned under. set: the ones the fixed cases run under
+-- too, the rest the world set's alone.
+local SETTINGS = {
+    { name = "flights", flights = true, set = true },
+    { name = "no flights", set = true },
+    { name = "roads", flights = true, avoid = { offroad = true }, set = true },
+    { name = "roads, no flights", avoid = { offroad = true }, set = true },
+    { name = "no ships", flights = true, avoid = { boat = true, zeppelin = true } },
+    { name = "no jumps", avoid = { jumps = true } },
+    { name = "any drop", dropLimit = math.huge },
+}
+local WORLD_EVERY, WORLD_OFF = 7, 250
 
 local function Exists(file)
     local f = io.open(ROOT .. "/" .. file, "rb")
@@ -111,7 +128,7 @@ local function Engine(client)
     return env, ns
 end
 
-local function Plan(env, ns, case, flights)
+local function Plan(env, ns, case, setting)
     local nodes = ns.GPSData.nodes
     local function At(p) return type(p) == "table" and p or nodes[p] end
     local from, to = At(case[2]), At(case[3])
@@ -121,7 +138,8 @@ local function Plan(env, ns, case, flights)
     local s = os.clock()
     local steps, total = ns.GPSRoute:Build({ name = to.n, mapID = to.m, x = to.x, y = to.y },
         { data = ns.GPSData, start = { ci = from.ci, wx = from.wx, wy = from.wy, m = from.m, x = from.x, y = from.y },
-          faction = case[4], canFly = false, groundSpeed = 7, known = not flights and {} or false, advise = false,
+          faction = case[4], canFly = false, groundSpeed = 7, known = not setting.flights and {} or false, advise = false,
+          avoid = setting.avoid, dropLimit = setting.dropLimit,
           owns = function() return false end, cooldown = function() return 0 end, hasMarker = function() return nil end })
     return steps, total, (os.clock() - s) * 1000
 end
@@ -135,26 +153,51 @@ local function Steps(steps)
     return table.concat(out, " ")
 end
 
+local function WorldCases(data)
+    local out = {}
+    for _, faction in ipairs({ "Horde", "Alliance" }) do
+        local ids = {}
+        for id, n in pairs(data.nodes or {}) do
+            if n.wx and not (n.n or ""):find("^Generic") and (n.ci == 0 or n.ci == 1) and (not n.faction or n.faction == faction or n.faction == "Neutral") then
+                ids[#ids + 1] = id
+            end
+        end
+        table.sort(ids)
+        for i = 1, #ids, WORLD_EVERY do
+            local a, b = data.nodes[ids[i]], data.nodes[ids[(i + math.floor(#ids * 0.4)) % #ids + 1]]
+            local turn = i * 2.4
+            local start = { n = a.n, m = a.m, x = a.x, y = a.y, ci = a.ci,
+                            wx = a.wx + WORLD_OFF * math.cos(turn), wy = a.wy + WORLD_OFF * math.sin(turn) }
+            out[#out + 1] = { ("near %s > %s (%s)"):format(a.n, b.n, faction), start, b, faction, world = true }
+        end
+    end
+    return out
+end
+
 for _, client in ipairs(CLIENTS) do
-    if Exists(client.data) then
+    if Exists(client.data) and (not ONLY or ONLY == client.name) then
         local env, ns = Engine(client)
         local cases = {}
         for _, case in ipairs(CASES) do cases[#cases + 1] = case end
         for _, case in ipairs(client.cases or {}) do cases[#cases + 1] = case end
-        for _, case in ipairs(cases) do
-            for _, flights in ipairs({ true, false }) do
-                local ok, steps, total = pcall(Plan, env, ns, case, flights)   -- warm: the grids decoded once
-                local best = math.huge
-                if ok and steps then
-                    for _ = 1, ROUNDS do
-                        local _, _, ms = Plan(env, ns, case, flights)
-                        if ms and ms < best then best = ms end
+        for _, case in ipairs(WorldCases(ns.GPSData)) do cases[#cases + 1] = case end
+        for i, case in ipairs(cases) do
+            for _, setting in ipairs(SETTINGS) do
+                if i % OF == SHARE % OF and (case.world or setting.set) then
+                    -- Once warm (the grids decoded), then timed.
+                    local ok, steps, total = pcall(Plan, env, ns, case, setting)
+                    local best = math.huge
+                    if ok and steps and not case.world then
+                        for _ = 1, ROUNDS do
+                            local _, _, ms = Plan(env, ns, case, setting)
+                            if ms and ms < best then best = ms end
+                        end
                     end
+                    print(table.concat({ client.name, case[1], setting.name,
+                        (ok and steps) and "ok" or ("FAIL " .. (ok and "no route" or tostring(steps):gsub("[\t\n]", " "))),
+                        string.format("%.1f", ok and total or -1), string.format("%.1f", best < math.huge and best or -1),
+                        ok and Steps(steps) or "" }, "\t"))
                 end
-                print(table.concat({ client.name, case[1], flights and "flights" or "no flights",
-                    (ok and steps) and "ok" or ("FAIL " .. (ok and "no route" or tostring(steps):gsub("[\t\n]", " "))),
-                    string.format("%.1f", total or -1), string.format("%.1f", best < math.huge and best or -1),
-                    ok and Steps(steps) or "" }, "\t"))
             end
         end
     end

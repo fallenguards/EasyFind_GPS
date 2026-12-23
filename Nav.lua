@@ -592,14 +592,14 @@ function Nav.HasRoads(ci)
     return data ~= nil and data.roads ~= nil
 end
 
--- The most a walk's cost (the yards it is chosen by) exceeds its time by,
--- as a factor: off the road every yard weighs this much more.
-function Nav.CostOverTime() return offRoad end
-
 -- A drawn way is pulled straight along what the player sees and walks;
 -- the cells it was found through zigzag about this much longer (measured
 -- over twelve trips on both continents).
 local PULLED = 0.955
+
+-- The most a walk's cost (the yards it is chosen by) exceeds its time by,
+-- as a factor: the cells' zigzag, and off the road every yard's weight.
+function Nav.CostOverTime() return offRoad / PULLED end
 
 -- The floor under (x, y): where a city's floors stack, the one Floors
 -- wants (the player's named one, a spawn's height); else indoors an
@@ -803,6 +803,7 @@ local function TileSearch(w, t, g0, goal, want, left, keep, rev, any)
     local prev, closed = s.prev, s.closed
     wipe(prev)
     wipe(closed)
+    s.full = false   -- true once no floor is left to reach
     local cost, time
     if keep then
         cost, time = {}, {}
@@ -848,7 +849,10 @@ local function TileSearch(w, t, g0, goal, want, left, keep, rev, any)
             pops = pops + 1
             if pops % 64 == 0 then Pause() end
             local g = heap:Pop()
-            if not g then break end
+            if not g then
+                s.full = true
+                break
+            end
             if not closed[g] then
                 closed[g] = true
                 if any and line[g] then
@@ -973,6 +977,7 @@ local function TileSearch(w, t, g0, goal, want, left, keep, rev, any)
         end
         b = b + 1
     end
+    s.full = true
     return cost, prev, time
 end
 
@@ -1181,6 +1186,27 @@ local function KeepReach(w, rk, kept)
     return kept
 end
 
+-- All the floors a search from g just reached inside its tile, kept when it
+-- ran out of them: a walk to another floor there has no way inside the
+-- tile, known without a search (an upper and a lower lift door's). The
+-- search's own table, the last few kept.
+local FLOODS_KEPT = 8
+local function FloodKey(key, g, rev) return "full:" .. (key * 131072 + g) * 2 + (rev and 1 or 0) end
+local function KeepFlood(w, key, g, rev)
+    local s = (Nav.yieldCo and corunning() == Nav.yieldCo) and scratchPlan or scratchMain
+    if not s.full then return end
+    local rk = FloodKey(key, g, rev)
+    local floods = w.floods or {}
+    w.floods = floods
+    if #floods >= FLOODS_KEPT then
+        local old = tremove(floods, 1)
+        if w.reach[old] then w.reach[old], w.reachN = nil, w.reachN - 1 end
+    end
+    floods[#floods + 1] = rk
+    KeepReach(w, rk, { s.closed })
+    s.closed, s.full = {}, false
+end
+
 -- Kept per floor, as every walk from one spot asks the same; rev: from
 -- each side to g.
 local function ToEntrances(w, t, g, rev)
@@ -1196,6 +1222,7 @@ local function ToEntrances(w, t, g, rev)
     local cost, _, time = TileSearch(w, t, g, nil, want, left, nil, rev)
     local out, outT = EntranceCosts(w, t, cost, time)
     KeepReach(w, rk, { out, outT })
+    KeepFlood(w, t.key, g, rev)
     return out, outT
 end
 
@@ -1469,6 +1496,29 @@ if CreateFrame and C_Timer then
     end)
 end
 
+-- The baked ends' tables, { out, in } by kind: the plain ones, then those
+-- kept to roads, each at the safe drop height, the one survived and any.
+-- A higher one holds only the ends its drops change.
+local BAKED = {
+    spots = { [false] = { { "spots", "spotsIn" }, { "spotsHurt", "spotsInHurt" }, { "spotsAny", "spotsInAny" } },
+              [true] = { { "roadSpots", "roadSpotsIn" }, { "roadSpotsHurt", "roadSpotsInHurt" }, { "roadSpotsAny", "roadSpotsInAny" } } },
+    near = { [false] = { { "near", "nearIn" }, { "nearHurt", "nearInHurt" }, { "nearAny", "nearInAny" } },
+             [true] = { { "roadNear", "roadNearIn" }, { "roadNearHurt", "roadNearInHurt" }, { "roadNearAny", "roadNearInAny" } } },
+}
+
+-- The baked end k (spots or near) as walks are weighed now; nil without
+-- one, or under a drop limit none is baked at.
+local function BakedEnd(w, kind, k, rev)
+    local data, limit = w.data, Limit(w)
+    local level = limit == mhuge and 3 or limit == (data.safe or 0) and 1 or limit == data.survive and 2 or 0
+    local names = BAKED[kind][roadsOnly and true or false]
+    for l = level, 1, -1 do
+        local out, into = data[names[l][1]], data[names[l][2]]
+        if out and out[k] then return rev and into and into[k] or out[k] end
+    end
+    return nil
+end
+
 -- A walk's end at (x, y): its tile key, floor and costs (and times) to
 -- that tile's entrance sides (rev: from them), from the baked spots where
 -- the point is one (no tile decoded then; spotsIn holds the way in where a
@@ -1480,15 +1530,12 @@ local function End(w, x, y, indoors, rev)
         local out, outT = ToEntrances(w, tt, tg, rev)
         return tt.key, tg, out, outT
     end
-    local data = w.data
     local k = mfloor(x) .. ":" .. mfloor(y)
     -- A baked spot holds the floor picked without Floors' want.
-    local s = not indoors and not (Floors and Floors.Want(w.ci, x, y))
-        and ((rev and data.spotsIn and data.spotsIn[k]) or (data.spots and data.spots[k]))
+    local s = not indoors and not (Floors and Floors.Want(w.ci, x, y)) and BakedEnd(w, "spots", k, rev)
     if s then
         local u = Reader(Unpack(s))
         local key, g = u(), u()
-        -- Baked without danger: searched where its tile holds some.
         if not TileDanger(w, key) then
             local rk = (key * 131072 + g) * 2 + (rev and 1 or 0)
             local kept = Reach(w, rk) or KeepReach(w, rk, { Baked(u) })
@@ -1530,8 +1577,7 @@ local function NearEnd(w, x, y, r, fromKey, rev)
     local kept = Reach(w, rk)
     if kept then return kept[1], kept[2], kept[3], kept[4] end
     local N, cell = w.N, w.cell
-    local data = w.data
-    local baked = (rev and data.nearIn and data.nearIn[nk]) or (data.near and data.near[nk])
+    local baked = BakedEnd(w, "near", nk, rev)
     if baked and fromKey then
         local touches = false
         for _, cx in ipairs({ x - r, x + r }) do
@@ -1750,8 +1796,12 @@ local function Walk(w, ax, ay, bx, by, opts)
         local inTile = nearFloors[keyA]
         if inTile and inTile[ga] then best, bestTime = inTile[ga], nearFloorsT[keyA][ga] end
     elseif keyA == keyB then
-        local cost, _, time = TileSearch(w, Tile(w, keyA), ga, gb, nil, nil, nil, rev)
-        if cost[gb] then best, bestTime = cost[gb], time[gb] end
+        local from = Reach(w, FloodKey(keyA, ga, rev))
+        local into = Reach(w, FloodKey(keyA, gb, not rev))
+        if not (from and not from[1][gb] or into and not into[1][ga]) then
+            local cost, _, time = TileSearch(w, Tile(w, keyA), ga, gb, nil, nil, nil, rev)
+            if cost[gb] then best, bestTime = cost[gb], time[gb] else KeepFlood(w, keyA, ga, rev) end
+        end
     end
     -- B is reached only on ground A stands on; the grounds join only by
     -- safe drops, so a higher limit searches.
@@ -1794,7 +1844,8 @@ end
 
 -- A point's distance from each landmark: the least, over its tile's
 -- sides, of the way to the side (rev: from it, the walk's end) and the
--- side's own; false where unknown. Kept by the point, so every walk
+-- side's own; false where unknown. After those (l + how many there are)
+-- the least of the way less the side's own. Kept by the point, so every walk
 -- between fixed spots is bounded at once; by the point itself, as a yard
 -- away can lie across a wall, on another floor.
 local function Marks(w, x, y, rev)
@@ -1812,30 +1863,39 @@ local function Marks(w, x, y, rev)
     end
     m = {}
     for l = 1, #alt do
-        local s, least = alt[l], mhuge
+        local s, least, less = alt[l], mhuge, mhuge
         for node, fin in pairs(reach) do
             local d = Mark(s, (node + node % 2) / 2)
-            if d > 0 and fin + d < least then least = fin + d end
+            if d > 0 then
+                if fin + d < least then least = fin + d end
+                if fin - d < less then less = fin - d end
+            end
         end
         m[l] = least < mhuge and least or false
+        m[l + #alt] = less
     end
     w.marks[key] = m
     return m
 end
 
 -- What the walk from a to b costs at the least, in running yards, from the
--- landmarks: at least the difference of the ends' distances from any one.
--- Nil without landmarks or an end off the grid.
+-- landmarks: at least the difference of the ends' distances from any one,
+-- by the sides left and reached where a drop makes the ends' ways differ.
+-- Nil without landmarks or an end off the grid, or inside one tile with drops.
 function Nav.Bound(ci, ax, ay, bx, by)
     local w = World(ci)
     if not w then return nil end
     local ma, mb = Marks(w, ax, ay), Marks(w, bx, by, true)
     if not (ma and mb) then return nil end
-    local best, play = 0, w.cell + 1
-    for l = 1, #ma do
+    local drops = Limit(w) > 0
+    if drops and TileOf(ax, ay) == TileOf(bx, by) then return nil end
+    local best, play, n = 0, w.cell + 1, #w.data.marks
+    for l = 1, n do
         local a, b = ma[l], mb[l]
         if a and b then
-            local diff = (a > b and a - b or b - a) - play
+            local diff = a > b and a - b or b - a
+            if drops then diff = mmin(diff, mmax(a + mb[l + n], b + ma[l + n])) end
+            diff = diff - play
             if diff > best then best = diff end
         end
     end
