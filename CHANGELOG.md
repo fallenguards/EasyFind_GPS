@@ -4,6 +4,13 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.19.1] - 2026-12-24
+
+### Fixed
+- **Straight line over mountains or water**: a route could lose its walking path and show one straight line to your destination, with steps missing, if you were moving while it was being worked out. It now keeps the path
+
+---
+
 ## [1.19.0] - 2026-12-23
 
 ### Added
