@@ -2933,6 +2933,37 @@ local function Runs(ids)
     return tconcat(out, ".")
 end
 
+-- Each walked step's way as the surfaces find it: d drawn, n no way on
+-- foot, o still owed (a straight line on the map).
+function Route.WalksCode(steps, start)
+    local out = {}
+    for i = 1, #steps do
+        local ci, sx, sy, tx, ty, near = StepEnds(steps, i, start)
+        if ci then
+            local path = Route.WalkPath(ci, sx, sy, tx, ty, true, near, steps[i].corpse)
+            out[#out + 1] = path and "d" or path == false and "n" or "o"
+        end
+    end
+    return tconcat(out)
+end
+
+-- The drawn ways' outline, LINE_POINTS world spots at most.
+local LINE_POINTS = 16
+function Route.LineCode(steps, start)
+    local all = {}
+    for i = 1, #steps do
+        local ci, sx, sy, tx, ty, near = StepEnds(steps, i, start)
+        local path = ci and Route.WalkPath(ci, sx, sy, tx, ty, true, near, steps[i].corpse)
+        for v = 1, path and #path.pts / 2 or 0 do
+            all[#all + 1] = sformat("%d:%d", mfloor(path.pts[2 * v - 1] + 0.5), mfloor(path.pts[2 * v] + 0.5))
+        end
+    end
+    if #all <= LINE_POINTS then return tconcat(all, ",") end
+    local out = {}
+    for k = 0, LINE_POINTS - 1 do out[k + 1] = all[1 + mfloor(k * (#all - 1) / (LINE_POINTS - 1) + 0.5)] end
+    return tconcat(out, ",")
+end
+
 -- The report line: who planned the route, from where to where, with what,
 -- and how it went. extra: { version, avoid, hearth }.
 function Route.ReportCode(route, extra)
@@ -2980,6 +3011,12 @@ function Route.ReportCode(route, extra)
     Add("took", route.tookSec)
     Add("re", r.re)
     Add("via", r.via)
+    -- why: what planned it last (new, moved, again, reload).
+    Add("why", r.why)
+    if route.steps and route.from and route.from.ci then
+        Add("walks", Route.WalksCode(route.steps, route.from))
+        Add("line", Route.LineCode(route.steps, route.from))
+    end
     Add("st", r.steps or Route.StepsCode(route.steps or {}))
     Add("n", dest.name)   -- last: the name may hold spaces
     return tconcat(parts, " ")

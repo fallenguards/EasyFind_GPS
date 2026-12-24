@@ -1544,6 +1544,7 @@ end
 function GPS.Replanned(route, steps, total, advice)
     route.steps, route.eta, route.total, route.advice, route.t, route.there = steps, total, total, advice, time(), nil
     route.ready = nil
+    if route.report then route.report.why = "again" end
     route.avoidKey = GPS.AvoidKey(route.wayAvoid)
     if ns.GPSRoute and ns.GPSRoute.ShowWalks then ns.GPSRoute.ShowWalks(nil) end
     local set = GPS.RouteStart(route)
@@ -1593,7 +1594,7 @@ function GPS.Rerouted(route, via, steps, total, advice)
     if here then ci, wx, wy = here.ci, here.wx, here.wy end
     -- The report keeps the first plan, and counts the starts over.
     local report = route.report
-    if report then report.re = (report.re or 0) + 1 end
+    if report then report.re, report.why = (report.re or 0) + 1, "moved" end
     CharDB().route = { dest = route.dest, steps = steps, active = 1, t = time(), eta = total, total = total, advice = advice,
                        via = via, from = ci and { ci = ci, wx = wx, wy = wy } or nil, report = report,
                        origin = route.origin, joined = route.joined, stops = route.stops, skipLearn = route.skipLearn,
@@ -2099,7 +2100,7 @@ function GPS.Navigated(dest, steps, total, advice, stops, avoid)
     CharDB().route = { dest = dest, steps = steps, active = 1, t = time(), eta = total, total = total, advice = advice,
                        from = from, origin = origin, stops = stops or { dest }, skipLearn = same and old.skipLearn or nil,
                        dangerSeen = same and old.dangerSeen or nil, hearthSeen = same and old.hearthSeen or nil, wayAvoid = avoid, avoidKey = GPS.AvoidKey(avoid),
-                       report = { from = start, total = total, t = time(), fly = flies,
+                       report = { from = start, total = total, t = time(), fly = flies, why = "new",
                                   steps = Engine and Engine.StepsCode and Engine.StepsCode(steps) or nil } }
     GPS.MarkStartIndoors(CharDB().route)
     if GPS.AfterRoute then GPS.AfterRoute() end
@@ -8682,6 +8683,7 @@ loginFrame:SetScript("OnEvent", function(self, event, unit, reloading, spellID)
     local p = last and (last.go or last.arrive)
     if Floors and Floors.Goal and route.dest and not route.dest.zone and p and p.wx then Floors.Goal(p.ci, p.wx, p.wy) end
     GPS.MarkStartIndoors(route)
+    if route.report then route.report.why = "reload" end
     route.ready = nil
     AfterRoute(route.others ~= nil)
 end)

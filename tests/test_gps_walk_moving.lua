@@ -59,5 +59,15 @@ function tests.otherSettings_neverBringBackAnOldWay()
     H.assertTrue(Route.WalkPath(0, 0, 0, 1000, 0, true) == nil, "drawn under other settings")
 end
 
+function tests.theReport_saysWhichWalksAreDrawn()
+    local Route = Engine()
+    local steps, start = Trip()
+    H.assertEq(Route.WalksCode(steps, start), "o", "owed: a straight line on the map")
+    H.assertEq(Route.LineCode(steps, start), "", "no line to outline yet")
+    Route.DrawWalks(steps, start)
+    H.assertEq(Route.WalksCode(steps, start), "d")
+    H.assertEq(Route.LineCode(steps, start), "0:0,300:300,1000:0")
+end
+
 local pass, fail, failures = H.runSuite("GPSWalkMoving", tests)
 return { pass = pass, fail = fail, failures = failures }
