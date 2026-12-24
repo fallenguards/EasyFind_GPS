@@ -1993,7 +1993,21 @@ local function WalkKey(ci, sx, sy, tx, ty, near)
     return (Nav and Nav.epoch or 0) .. ":" .. EndsKey(ci, sx, sy, tx, ty, near) .. floor
 end
 
-function Route.ForgetWalkPaths() walkPaths, walkPathCount = {}, 0 end
+-- The key a walk between two ends was last kept under: its floor tag is
+-- the player's while it is searched, and gone once the player rides on.
+local keptAs = {}
+local function SpotKey(ci, sx, sy, tx, ty, near)
+    local Nav = ns.GPSNav
+    return (Nav and Nav.epoch or 0) .. ":" .. EndsKey(ci, sx, sy, tx, ty, near)
+end
+local function KeptPath(ci, sx, sy, tx, ty, near)
+    local path = walkPaths[WalkKey(ci, sx, sy, tx, ty, near)]
+    if path ~= nil then return path end
+    local key = keptAs[SpotKey(ci, sx, sy, tx, ty, near)]
+    return key and walkPaths[key]
+end
+
+function Route.ForgetWalkPaths() walkPaths, walkPathCount, keptAs = {}, 0, {} end
 
 -- A walk still to be worked out, where the grid can work one out: the
 -- straight line drawn meanwhile is a stand-in, no way to set out on.
@@ -2030,7 +2044,7 @@ function Route.ShowWalks(owner, steps, start)
     end
     for i = 1, steps and #steps or 0 do
         local ci, sx, sy, tx, ty, near = StepEnds(steps, i, start)
-        local path = ci and walkPaths[WalkKey(ci, sx, sy, tx, ty, near)]
+        local path = ci and KeptPath(ci, sx, sy, tx, ty, near)
         if path then shown[EndsKey(ci, sx, sy, tx, ty, near)] = path end
         -- A spot the walk was cut at keeps its floor for any walk searched
         -- to or from it (the follower's, from wherever the player stands).
@@ -2051,7 +2065,7 @@ function Route.DrawWalks(steps, start)
 end
 
 local function KeepPath(key, path)
-    if walkPathCount >= WALK_PATHS_KEPT then walkPaths, walkPathCount = {}, 0 end
+    if walkPathCount >= WALK_PATHS_KEPT then walkPaths, walkPathCount, keptAs = {}, 0, {} end
     walkPaths[key], walkPathCount = path, walkPathCount + 1
 end
 
@@ -2082,7 +2096,7 @@ do
 end
 function Route.SaveWalk(ci, sx, sy, tx, ty, near)
     local path = shown[EndsKey(ci, sx, sy, tx, ty, near)]
-    if path == nil then path = walkPaths[WalkKey(ci, sx, sy, tx, ty, near)] end
+    if path == nil then path = KeptPath(ci, sx, sy, tx, ty, near) end
     if path == nil then return nil end
     local w = { ver = KEPT_WALK_VER, ci = ci, sx = sx, sy = sy, tx = tx, ty = ty, near = near, none = not path or nil }
     if path then
@@ -2195,6 +2209,7 @@ function Route.WalkPath(ci, sx, sy, tx, ty, lazy, near, ghost)
             path = false
         end
         KeepPath(key, path)
+        if not ghost then keptAs[SpotKey(ci, sx, sy, tx, ty, near)] = key end
     end
     return path
 end
@@ -2216,7 +2231,7 @@ end
 local function KeptWalk(ci, sx, sy, tx, ty, near)
     local Nav = ns.GPSNav
     if not (Nav and Nav.Ensure(ci)) then return nil end
-    return walkPaths[WalkKey(ci, sx, sy, tx, ty, near)]
+    return KeptPath(ci, sx, sy, tx, ty, near)
 end
 
 -- The stretch of a drawn walk from `from` to `stop` yards along it, between
