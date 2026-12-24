@@ -113,7 +113,7 @@ function Link.Sync()
     end
     if not target then
         -- Only a waypoint led to since login: one kept from before may yet be set again.
-        if Link.sent and Led(route) then GPS:Clear() end
+        if Link.sent and Led(route) then GPS:Clear({ auto = true }) end
         Link.sent = nil
         return
     end

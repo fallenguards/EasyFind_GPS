@@ -1154,7 +1154,7 @@ local function Arrive(route)
             Utils.SafeAfter(1, Linger)
             return
         end
-        GPS:Clear()
+        GPS:Clear({ auto = true })
         local db = DB()
         if db and db.gpsAutoClose and GPS:IsWindowOpen() then GPS:CloseWindow() end
     end
@@ -1379,7 +1379,7 @@ function GPS.DropOldRoute()
         local tci, tx, ty = PointWorld(step.go or step.arrive)
         if fci == ci and tci == ci and ToSegment(px, py, fx, fy, tx, ty) <= OFF_ROUTE_YARDS then return end
     end
-    GPS:Clear({ stay = true })
+    GPS:Clear({ stay = true, auto = true })
 end
 
 -- A walk on to another walk is done once its spot is passed: within
@@ -2769,7 +2769,7 @@ end
 -- caller stays (the trip's last stop cleared to type another).
 function GPS:Clear(opts)
     local route = Route()
-    if route then EasyFind.API.Fire("gps", "routeCleared") end
+    if route then EasyFind.API.Fire("gps", "routeCleared", opts and opts.auto and "auto" or "player") end
     if route and not route.arrived then LiftPin(route) end
     local MapSearch = ns.MapSearch
     if MapSearch and MapSearch.ClearRouteEnd then MapSearch:ClearRouteEnd() end
@@ -8516,7 +8516,8 @@ EasyFind.API.RegisterAddTarget({
     rows = function(row) return ns.GPSTrip.AddRows(row) end,
 })
 -- What other extensions ask of it. dest: { name, mapID, x, y } (map
--- coordinates 0..1). Events: routeStarted(dest), arrived(dest), routeCleared.
+-- coordinates 0..1). Events: routeStarted(dest), arrived(dest), routeCleared(by): "player" for
+-- the player's own clear, "auto" for the GPS's (a journey's end, an old route).
 EasyFind.API.RegisterAction("gps", "navigate", function(dest, opts) return GPS:NavigateTo(dest, opts) end)
 EasyFind.API.RegisterAction("gps", "navigateTrip", function(list, opts) return GPS:NavigateTrip(list, opts) end)
 EasyFind.API.RegisterAction("gps", "canNavigate", function(dest) return GPS:CanNavigate(dest) end)
