@@ -135,6 +135,8 @@ local function Build()
     -- Or the place's own: a creature's face, a map icon.
     marks.destIcon = overlay:CreateTexture(nil, "OVERLAY", nil, 5)
     marks.destIcon:Hide()
+    -- Painted as EasyFind's own pins are: square art cut round.
+    marks.destPin = { icon = marks.destIcon, CreateMaskTexture = function() return overlay:CreateMaskTexture() end }
     -- Or a quest's, as the game draws its quest buttons.
     local quest = CreateFrame("Frame", nil, overlay)
     quest.ring = quest:CreateTexture(nil, "OVERLAY", nil, 5)
@@ -919,6 +921,8 @@ local function Draw()
     local symbol = hovered and hovered.symbol
     marks.dest:Hide()
     marks.destIcon:Hide()
+    -- Its ring is a region of its own on the overlay: it goes with it.
+    if marks.destPin.iconBorder then marks.destPin.iconBorder:Hide() end
     marks.quest:Hide()
     marks.hit:Hide()
     marks.stopCasing:Hide()
@@ -955,7 +959,12 @@ local function Draw()
         local mark = marks.dest
         if own then
             mark = marks.destIcon
-            ns.Utils.SetIconTexture(mark, place.icon)
+            local Frames = ns.MapSearchFrames
+            if Frames and Frames.SetPinIcon then
+                Frames.SetPinIcon(marks.destPin, place.icon, place.displayID ~= nil)
+            else
+                ns.Utils.SetIconTexture(mark, place.icon)
+            end
             if place.displayID and SetPortraitTextureFromCreatureDisplayID then
                 SetPortraitTextureFromCreatureDisplayID(mark, place.displayID)
             end
@@ -1100,6 +1109,8 @@ function Preview:Show(index)
     for _, mark in ipairs({ marks.symbol, marks.stop, marks.stopCasing, marks.dest, marks.destIcon, marks.quest }) do
         if mark:IsShown() then Pulse(mark) end
     end
+    local border = marks.destPin.iconBorder
+    if border and border:IsShown() then Pulse(border) end
 end
 
 function Preview:Reset()
