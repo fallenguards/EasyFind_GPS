@@ -4,6 +4,16 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.19.2] - 2026-12-25
+
+### Changed
+- **Route end icon**: the icon at a route's end on the world map now matches EasyFind's map pins, round with a thin gold ring (EasyFind 5.17.0 or later). Before, some were square
+
+### Fixed
+- **Target buttons after Clear route**: with EasyFind: Questie Extension 1.8.0 or later, clearing a route yourself once you have arrived also takes away the quest's Target buttons under the GPS arrow. Before, they stayed until the objectives were done or another route started
+
+---
+
 ## [1.19.1] - 2026-12-24
 
 ### Fixed
