@@ -629,6 +629,47 @@ function tests.twoTargets_shareARow_eachItsOwnPill()
     H.assertNil(single.db.gpsTargetPairs)
 end
 
+-- An option, off by default: the icons without the names, a name on hover.
+function tests.iconsOnly_offByDefault_onDropsTheNames_hoverSaysThem()
+    local w = fresh({ mark = 0 })
+    w.state.route = nil
+    w.Arrow.SetTargets({ { name = "Scarlet Warrior", kind = "kill" }, { name = "Bareth Dawnstone", kind = "talk" },
+                         { name = "Tirisfal Farmhand", kind = "kill" } })
+    local a, b, c = w.button(1), w.button(2), w.button(3)
+    H.assertFalse(w.Arrow.TargetIconsOnly(), "off unless switched on")
+    H.assertTrue(a.look.text:GetText():find("Scarlet Warrior", 1, true) ~= nil, "named by default")
+    H.assertNil(a:GetScript("OnEnter"), "a named button says so already")
+    local center = c.x
+    w.Arrow.SetTargetIconsOnly(true)
+    H.assertEq(w.db.gpsTargetIconsOnly, true, "saved on")
+    H.assertEq(a.look.text:GetText(), "|TInterface\\Cursor\\Attack:14|t", "the kind's icon alone")
+    H.assertEq(b.look.text:GetText(), "|TInterface\\GossipFrame\\GossipGossipIcon:14|t")
+    H.assertEq(a.y, c.y, "side by side on one row")
+    local wa, wb, wc = a:GetSize(), b:GetSize(), c:GetSize()
+    H.assertEq((b.x - wb / 2) - (a.x + wa / 2), 4, "a gap between two")
+    H.assertEq((a.x - wa / 2) + (c.x + wc / 2), 2 * center, "the row centered under the arrow")
+    H.assertEq(#w.shown(), 3, "each still its own Target button")
+    b:GetScript("OnEnter")(b)
+    H.assertEq(w.hint.title, "Bareth Dawnstone", "the name on hover")
+    b:GetScript("OnLeave")(b)
+    H.assertNil(w.hint.owner)
+    w.Arrow.SetTargetIconsOnly(false)
+    H.assertNil(w.db.gpsTargetIconsOnly, "off is the default: nothing saved")
+    H.assertTrue(a.look.text:GetText():find("Scarlet Warrior", 1, true) ~= nil, "the names back at once")
+    H.assertNil(a:GetScript("OnEnter"), "and no hover")
+end
+
+function tests.iconsOnly_theRoutesNpc_isATalkIcon_namedOnHover()
+    local w = fresh({ mark = 0 })
+    w.Arrow.SetTargetIconsOnly(true)
+    w.near()
+    w.Arrow:Refresh()
+    local btn = assert(w.button(), "near: the button")
+    H.assertEq(btn.look.text:GetText(), "|TInterface\\GossipFrame\\GossipGossipIcon:14|t")
+    btn:GetScript("OnEnter")(btn)
+    H.assertEq(w.hint.title, "Kelm Hargunth")
+end
+
 -- "is there a way to disable these boxes?" (a player, 2026-12-12): a switch
 -- on the settings page and on a button's own menu; off, the key still
 -- walks the same names.

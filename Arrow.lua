@@ -379,6 +379,12 @@ function Arrow.TargetPairs()
     return not (db and db.gpsTargetPairs == false)
 end
 
+-- The Target buttons as icons alone, a name on hover: off unless switched on.
+function Arrow.TargetIconsOnly()
+    local db = DB()
+    return db ~= nil and db.gpsTargetIconsOnly == true
+end
+
 -- The Target buttons under the arrow (on unless switched off); off, the
 -- bound key still walks the same names.
 function Arrow.TargetButtonsShown()
@@ -487,6 +493,15 @@ local function StackButton(pool, i, name)
     btn:Hide()
     pool[i] = btn
     return btn
+end
+
+-- An icon alone says its name on hover.
+local function TargetEnter(btn)
+    if btn.tip and ns.ShowHintTooltip then ns.ShowHintTooltip(btn, "ANCHOR_RIGHT", btn.tip) end
+end
+
+local function TargetLeave(btn)
+    if ns.HideHintTooltip then ns.HideHintTooltip(btn) end
 end
 
 local function TargetButton(i)
@@ -1057,9 +1072,18 @@ TargetTick = function(fight)
     local mark = Arrow.TargetMark()
     local markIcon = mark > 0 and ("|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_" .. mark .. ":14|t ") or ""
     local tiles = target.tiles
+    local iconsOnly = not tiles and Arrow.TargetIconsOnly()
     for i, row in ipairs(rows) do
         local btn = TargetButton(i)
         btn.row = row
+        btn.tip = iconsOnly and row.name or nil
+        -- A named button has no hover.
+        if btn.hovers ~= iconsOnly then
+            btn.hovers = iconsOnly
+            btn:SetScript("OnEnter", iconsOnly and TargetEnter or nil)
+            btn:SetScript("OnLeave", iconsOnly and TargetLeave or nil)
+            if not iconsOnly then TargetLeave(btn) end
+        end
         -- Cleared first: a name not found leaves no other unit to mark. On a
         -- tile whose name the living target has, kept: the press takes the
         -- next one of that name.
@@ -1087,9 +1111,14 @@ TargetTick = function(fight)
             WearTile(btn, row)
         else
             WearPill(btn)
-            local kind = KIND_ICON[row.kind]
+            -- The route's NPC, of no kind, is one to talk to.
+            local kind = KIND_ICON[row.kind] or (iconsOnly and KIND_ICON.talk) or nil
             local label = markIcon .. (kind and ("|T" .. kind .. ":14|t ") or "")
-                .. ((row.route and #rows == 1) and (_G["TARGET"] or "Target") or row.name)
+            if iconsOnly then
+                label = label:sub(1, -2)
+            else
+                label = label .. ((row.route and #rows == 1) and (_G["TARGET"] or "Target") or row.name)
+            end
             Words(btn, label)
         end
     end
@@ -1138,6 +1167,28 @@ TargetTick = function(fight)
     elseif card then
         card.dx, card.x, card.y = nil, nil, nil
         card:Hide()
+    end
+    -- Icons alone: side by side, a new row where one is full.
+    while iconsOnly and i <= #rows do
+        local last, span = i, target.btns[i].w
+        while last < #rows do
+            local nextBtn = target.btns[last + 1]
+            local _, reach = Reach(target.btns[last])
+            local more = reach + PAIR_GAP + Reach(nextBtn) + nextBtn.w
+            if span + more > PAIR_MAX_W then break end
+            span, last = span + more, last + 1
+        end
+        local x, top, bottom = -span / 2, 0, 0
+        for n = i, last do
+            local btn = target.btns[n]
+            local l, r, t, b = Reach(btn)
+            if n > i then x = x + l end
+            btn.dx, btn.dy = x + btn.w / 2, down
+            x = x + btn.w + r + PAIR_GAP
+            top, bottom = math.max(top, t), math.max(bottom, b)
+        end
+        down = down - (ROW_H + ROW_GAP + bottom + top)
+        i = last + 1
     end
     -- Spaced by where their art ends: the metal band of two pills 4 apart
     -- ran into each other (a player's picture, 2026-12-12).
@@ -1236,6 +1287,13 @@ function Arrow.SetTargetPairs(on)
     local db = DB()
     if not db then return end
     if on then db.gpsTargetPairs = nil else db.gpsTargetPairs = false end
+    TargetTick()
+end
+
+function Arrow.SetTargetIconsOnly(on)
+    local db = DB()
+    if not db then return end
+    if on then db.gpsTargetIconsOnly = true else db.gpsTargetIconsOnly = nil end
     TargetTick()
 end
 

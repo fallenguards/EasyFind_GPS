@@ -8402,6 +8402,8 @@ do
                 Arrow.SetTargetButtons)
             Check("useIcons", L["GPS_USE_ICONS"], L["GPS_USE_ICONS_TT"], Arrow.UseIcons, Arrow.SetUseIcons)
             Check("targetPairs", L["GPS_TARGET_PAIRS"], L["GPS_TARGET_PAIRS_TT"], Arrow.TargetPairs, Arrow.SetTargetPairs)
+            Check("targetIconsOnly", L["GPS_TARGET_ICONS_ONLY"], L["GPS_TARGET_ICONS_ONLY_TT"], Arrow.TargetIconsOnly,
+                Arrow.SetTargetIconsOnly)
         end
         if GPS.TomTom then GPS.TomTom.AddRows(Check) end
         return rows
@@ -8546,7 +8548,7 @@ do
         for i, line in ipairs(GPS.BOX_LINES) do lines[i] = line.key end
         Ticks(L["GPS_BOX_LINES"], lines)
         for _, key in ipairs({ "gpsArrow", "gpsArrowBox", "gpsFlightTimer", "plateBorder", "gpsBeaconRise", "gpsBeaconHeight",
-                "arrowUnlocked", "targetButtons", "targetPairs", "useIcons" }) do
+                "arrowUnlocked", "targetButtons", "targetPairs", "targetIconsOnly", "useIcons" }) do
             Place(key)
         end
 
@@ -8608,8 +8610,8 @@ end)
 -- Tiles for a guide's targets (list.tiles on setTargets): asked for by name.
 EasyFind.API.RegisterAction("gps", "targetCards", function() return true end)
 EasyFind.API.RegisterAction("gps", "setUses", function(list) if ns.GPSArrow then ns.GPSArrow.SetUses(list) end end)
--- No argument: whether the things to use show as icons in one bubble, and
--- whether the Target buttons sit two to a row; true or false sets it.
+-- No argument: whether the things to use are icons in one bubble, the Target
+-- buttons two to a row, and those icons alone; true or false sets it.
 EasyFind.API.RegisterAction("gps", "useIcons", function(on)
     local Arrow = ns.GPSArrow
     if not Arrow then return nil end
@@ -8621,6 +8623,12 @@ EasyFind.API.RegisterAction("gps", "targetPairs", function(on)
     if not Arrow then return nil end
     if on == nil then return Arrow.TargetPairs() end
     Arrow.SetTargetPairs(on and true or false)
+end)
+EasyFind.API.RegisterAction("gps", "targetIconsOnly", function(on)
+    local Arrow = ns.GPSArrow
+    if not Arrow then return nil end
+    if on == nil then return Arrow.TargetIconsOnly() end
+    Arrow.SetTargetIconsOnly(on and true or false)
 end)
 -- No argument: whether the box under the arrow shows; true or false: show or hide it.
 EasyFind.API.RegisterAction("gps", "arrowBox", function(on)
