@@ -5,6 +5,8 @@ local L = ns and ns.L
 if not L then return end
 
 L["GPS_REPORT_NOTE"]                    = "Something off with a route? Click to tell me where it goes wrong."
+L["GPS_MAP_TIP_FMT"]                    = "Gain extra functionality with the %s."
+L["GPS_MAP_TIP_LINK"]                   = "EasyFind: Map Search Tab and Utilities Extension"
 L["GPS_TAB_TT"]                         = "Directions to a zone or point of interest, one step at a time."
 L["GPS_EMPTY"]                          = "No route yet. Right-click a zone or point of interest in the results to navigate there."
 L["GPS_TO_ETA_FMT"]                     = "To %s: %s"

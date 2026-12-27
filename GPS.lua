@@ -4744,7 +4744,11 @@ local function BuildPage(frame)
         self.scrollOffset = mmax(0, (self.scrollOffset or 0) - delta * ROW_H)
         self:Render()
     end)
-    frame:HookScript("OnSizeChanged", function(self) if self:IsShown() then self:Render() end end)
+    frame:HookScript("OnSizeChanged", function(self)
+        if not self:IsShown() then return end
+        if self.LayoutFoot then self.LayoutFoot() end
+        self:Render()
+    end)
     -- The steps' scroll bar where the map search keeps its own, in the strip
     -- right of the panel.
     local panel = frame:GetParent()
@@ -4785,6 +4789,62 @@ local function BuildPage(frame)
     noteBtn:SetScript("OnLeave", function() note:SetTextColor(unpack(GPS.Ink(frame).dim)) end)
     frame.footRule = Rule(frame)
     frame.footRule:SetPoint("BOTTOM", note, "TOP", 0, 7)
+    -- Under it, without the map search extension: a dim line recommends
+    -- it; a click gives the page's address.
+    local tip = CreateFrame("Frame", nil, frame)
+    tip:Hide()
+    tip.text = tip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    tip.text:SetPoint("TOPLEFT", tip, "TOPLEFT", 0, 0)
+    tip.text:SetPoint("TOPRIGHT", tip, "TOPRIGHT", -16, 0)
+    tip.text:SetJustifyH("LEFT")
+    tip.text:SetWordWrap(true)
+    GPS.Inked(frame, function(ink) tip.text:SetTextColor(unpack(ink.dim)) end)
+    tip.text._efOwnColor = true
+    -- The whole line is the click, lit under the mouse as the report line is.
+    tip.button = CreateFrame("Button", nil, tip)
+    tip.button:SetAllPoints(tip.text)
+    tip.button:SetScript("OnClick", function() ns.ShowExtensionPageOf("EasyFind_MapSearch") end)
+    -- Under the mouse all of it is lit, the name too: its text there
+    -- carries no color of the name's own.
+    function tip.Paint(lit)
+        tip.text:SetText(lit and tip.lit or tip.rest or "")
+        tip.text:SetTextColor(unpack(lit and GPS.Ink(frame).hover or GPS.Ink(frame).dim))
+    end
+    tip.button:SetScript("OnEnter", function() tip.Paint(true) end)
+    tip.button:SetScript("OnLeave", function() tip.Paint(false) end)
+    Utils.AttachDelayedTooltip(tip.button, "ANCHOR_TOP", function() return L["EXT_PAGE_TT"] end)
+    frame.extTip = tip
+    -- Its x: the line is closed for good.
+    if ns.CreateCloseX and ns.DismissExtensionTip then
+        tip.close = ns.CreateCloseX(tip, 10)
+        tip.close:SetPoint("TOPRIGHT", tip, "TOPRIGHT", 0, 0)
+        tip.close:SetScript("OnClick", function()
+            ns.DismissExtensionTip("EasyFind_MapSearch")
+            frame.LayoutFoot()
+            if frame:IsShown() then frame:Render() end
+        end)
+        Utils.AttachDelayedTooltip(tip.close, "ANCHOR_TOP", function() return L["EXT_TIP_DISMISS_TT"] end)
+    end
+    function frame.LayoutFoot()
+        local link = ns.ExtensionTipLink and ns.ExtensionTipLink("EasyFind_MapSearch", L["GPS_MAP_TIP_LINK"])
+        local base = 10
+        tip:SetShown(link ~= nil)
+        if link then
+            tip.rest = sformat(L["GPS_MAP_TIP_FMT"], link)
+            tip.lit = sformat(L["GPS_MAP_TIP_FMT"], L["GPS_MAP_TIP_LINK"])
+            tip.Paint(tip.button:IsMouseOver())
+            tip:ClearAllPoints()
+            tip:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 12, 10)
+            tip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 10)
+            local h = tip.text:GetStringHeight() or 12
+            tip:SetHeight(h)
+            base = 10 + h + 6
+        end
+        note:ClearAllPoints()
+        note:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 12, base)
+        note:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, base)
+    end
+    frame.LayoutFoot()
 end
 
 if ns.MapTab and ns.MapTab.RegisterPage then
@@ -4812,7 +4872,10 @@ if ns.MapTab and ns.MapTab.RegisterPage then
             }, {})
         end,
         build = BuildPage,
-        onShow = function(frame) frame:Render() end,
+        onShow = function(frame)
+            frame.LayoutFoot()
+            frame:Render()
+        end,
         -- The tab's cog on this page: the page's menu, as its right-click.
         cog = function(anchor)
             local frame = ns.MapTab:GetPageFrame("gps")
@@ -4821,6 +4884,17 @@ if ns.MapTab and ns.MapTab.RegisterPage then
             end
         end,
     })
+end
+
+-- "Hide extension recommendations" switched with no map search extension
+-- to hear it: this page's foot follows.
+if ns.MapTab and ns.MapTab.RegisterPage and not ns.MapTab.RefreshExtensionTip then
+    function ns.MapTab.RefreshExtensionTip()
+        local frame = ns.MapTab:GetPageFrame("gps")
+        if not (frame and frame.LayoutFoot) then return end
+        frame.LayoutFoot()
+        if frame:IsShown() then frame:Render() end
+    end
 end
 
 -- The objective tracker dock: a section in the tracker's own look at a slot picked by
