@@ -217,6 +217,7 @@ read_globals = {
     "IsKeyDown", "OpenBackpack", "OpenBag", "GetItemSpell",
     "StaticPopup_Visible", "IsGraphicsSettingValueSupported",
     "QuestScrollFrame", "LibStub",
+    "MSA_DROPDOWNMENU_MENU_LEVEL", "MSA_DropDownMenu_AddButton", "MSA_DropDownMenu_AddSeparator",
 
     -- Localization / faction strings
     "FACTION_ALLIANCE", "FACTION_HORDE",
