@@ -4,6 +4,23 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.20.0] - 2026-12-28
+
+### Added
+- **Targets as icons only**: toggle on "Targets as icons only" in the GPS settings and the Target buttons under the arrow show their icons without names, side by side on one row. Hover one for its name
+- **Box opacity**: a "Box opacity" slider in the GPS settings sets the background of the boxes under the arrow, from solid down to 0, where only their text and icons show
+- **Window opacity**: a "Window opacity" slider does the same for the GPS window. Until you move it, the window follows EasyFind's own "Opacity"
+- **Kaliel's Tracker**: with Kaliel's Tracker installed, a quest's menu in its tracker has "EasyFind Directions" when the GPS has a way to the quest
+- **Reset to default**: "Reset to default" on the GPS settings page puts every setting of the page back
+
+### Changed
+- **Route button on a row**: hovering the route button of a row that stands for several places now names the place it leads to and that place's zone
+
+### Fixed
+- **Off the route's line**: the GPS uses less processor time while you travel off the route's line
+
+---
+
 ## [1.19.3] - 2026-12-27
 
 ### Added

@@ -42,7 +42,7 @@ end
 -- A setting named in a sentence is in quotes, in every language: a bare
 -- label reads as part of the sentence.
 local LOCALES = { "enUS", "deDE", "esES", "esMX", "frFR", "itIT", "koKR", "ptBR", "ruRU", "zhCN", "zhTW" }
-local OPENERS = { '"', "\194\171", "\226\128\158", "\226\128\156", "\227\128\140" }
+local OPENERS = { '"', "*", "\194\171", "\226\128\158", "\226\128\156", "\227\128\140" }
 
 local function Strings(locale)
     local f = assert(io.open(H.Path("Locales/" .. locale .. ".lua"), "rb"))
