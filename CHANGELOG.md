@@ -7,7 +7,7 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 ## [1.19.3] - 2026-12-27
 
 ### Added
-- **Map search recommendation**: without EasyFind: Map Search Tab and Utilities Extension, a line under the route report line on the map's GPS page now points to it. Click the line for the page's address, or its x to close it for good (the x needs EasyFind 5.19.0 or later). Toggle on Hide extension recommendations in EasyFind's General settings to hide every such line
+- **Map search recommendation**: without EasyFind: Map Search Tab and Utilities Extension, a line under the route report line on the map's GPS page now points to it. Click the line for the page's address, or its x to close it for good (the x needs EasyFind 5.19.0 or later). Toggle on "Hide extension recommendations" in EasyFind's General settings to hide every such line
 
 ---
 
