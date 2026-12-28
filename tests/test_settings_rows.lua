@@ -38,7 +38,7 @@ local function Rows()
         GAME_ART = {},
         GPS = { CogMode = function() return "hover" end, ApplyCogs = function() end,
             ThemeHasChrome = function() return false end, IsDocked = function() return false end,
-            HasMapPage = function() return true end } }, { __index = env })
+            HasMapPage = function() return true end, PlanAgain = function() end } }, { __index = env })
     local rows = assert(load(slice(gpsSrc, "local TEXT_SIZES = ", "\n") .. "\n"
         .. slice(gpsSrc, "function GPS.Avoids()", "\n-- This character's slot")
         .. slice(gpsSrc, "local function PopoutStyle()", "\nlocal VisibleModules")
@@ -46,8 +46,8 @@ local function Rows()
         .. slice(gpsSrc, "-- The ways of travel a route may avoid", "-- A check row on the game's own menu")
         .. slice(gpsSrc, "-- The pop-out's rim:", "-- The style flyout for the cog popup")
         .. slice(gpsSrc, "local OptionsPage = {}", "\n-- The extension: its tile opens")
-        .. "\nreturn OptionsPage.Rows", "=GPS rows", "t", gpsEnv))()()
-    return rows, db
+        .. "\nreturn OptionsPage", "=GPS rows", "t", gpsEnv))()
+    return rows.Rows(), db, rows
 end
 
 local function LabelMatches(label, name)
@@ -98,6 +98,53 @@ function tests.everyRowWorksWithNoWindow()
             H.assertEq(db.gpsWorldPin, false, "a choice row writes the saved setting")
         end
     end
+end
+
+-- Reset to default: every row that reads and writes names its default,
+-- which is what a new install reads; the stand-in beacon alone reads a style.
+function tests.everyRow_namesTheDefaultANewInstallReads()
+    local rows = Rows()
+    local checked = 0
+    for _, row in ipairs(rows) do
+        local c = row.control
+        if c.kind ~= "button" then
+            H.assertNotNil(c.default, row.name .. " has a default")
+            if row.name ~= "Beacon style" then H.assertEq(c.get(), c.default, row.name .. " on a new install") end
+            checked = checked + 1
+        end
+    end
+    H.assertTrue(checked >= 30, "the page's rows: " .. checked)
+end
+
+function tests.reset_putsEveryChangedRowBack_andTheLineColors()
+    local rows, db, page = Rows()
+    local changed = 0
+    for _, row in ipairs(rows) do
+        local c = row.control
+        local other
+        if c.kind == "check" then
+            other = not c.default
+        elseif c.kind == "slider" then
+            other = c.default == c.min and c.max or c.min
+        elseif c.kind == "choice" then
+            for _, choice in ipairs(c.choices) do
+                if choice.value ~= c.default then other = choice.value break end
+            end
+        end
+        -- A row whose setter needs the live route or window is left as it is.
+        if other ~= nil and pcall(c.set, other) and c.get() == other then changed = changed + 1 end
+    end
+    H.assertTrue(changed >= 20, "rows changed: " .. changed)
+    page.SetLineColor("walk", { 1, 0, 0 })
+    H.assertNotNil(db.gpsLineColors)
+    page.Reset()
+    for _, row in ipairs(rows) do
+        local c = row.control
+        if c.kind ~= "button" and row.name ~= "Beacon style" then
+            H.assertEq(c.get(), c.default, row.name .. " after the reset")
+        end
+    end
+    H.assertNil(db.gpsLineColors, "the line colors back to the theme's")
 end
 
 local pass, fail, failures = H.runSuite("GPSSettingsRows", tests)

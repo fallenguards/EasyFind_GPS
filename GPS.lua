@@ -63,6 +63,7 @@ local GetAtlasInfo = C_Texture.GetAtlasInfo
 local ARRIVE = { yards = 40, spot = 8, cross = 300 }
 -- How close to the route's last spot counts as arrived: the player's
 -- setting (5 to 50 yd), else the spot ring.
+GPS.ARRIVE_SPOT = ARRIVE.spot
 function GPS.ArriveYards()
     local db = EasyFind.db
     local yards = db and tonumber(db.gpsArriveYards)
@@ -5039,7 +5040,7 @@ end
 -- The menu rows for two of the advice lines: a detour to learn a flight
 -- master, and the other ways there (not planned while hidden).
 function GPS.DetoursRow()
-    return { kind = "check", label = L["GPS_SHOW_DETOURS"], tooltip = L["GPS_SHOW_DETOURS_TT"],
+    return { kind = "check", default = true, label = L["GPS_SHOW_DETOURS"], tooltip = L["GPS_SHOW_DETOURS_TT"],
         get = function() local db = DB() return not (db and db.gpsShowDetours == false) end,
         set = function(v)
             local db = DB()
@@ -5051,7 +5052,7 @@ function GPS.DetoursRow()
 end
 
 function GPS.OtherWaysRow()
-    return { kind = "check", label = L["GPS_SHOW_OTHER_WAYS"], tooltip = L["GPS_SHOW_OTHER_WAYS_TT"],
+    return { kind = "check", default = true, label = L["GPS_SHOW_OTHER_WAYS"], tooltip = L["GPS_SHOW_OTHER_WAYS_TT"],
         get = function() local db = DB() return not (db and db.gpsShowOtherWays == false) end,
         set = function(v)
             local db = DB()
@@ -5064,7 +5065,7 @@ function GPS.OtherWaysRow()
 end
 
 function GPS.AutoLearnRow()
-    return { kind = "check", label = L["GPS_AUTO_LEARN"], tooltip = L["GPS_AUTO_LEARN_TT"],
+    return { kind = "check", default = true, label = L["GPS_AUTO_LEARN"], tooltip = L["GPS_AUTO_LEARN_TT"],
         get = function() local db = DB() return not (db and db.gpsAutoLearn == false) end,
         set = function(v)
             local db = DB()
@@ -5121,7 +5122,7 @@ function GPS.AvoidRow(kind)
     local default = GPS.AVOID_ON[kind] or false
     local tooltip = AVOID_OWN_TIP[kind] and L[key .. "_TT"] or L["GPS_AVOID_TT"]
     if kind == "teleports" then tooltip = tooltip .. "\n" .. GPS.TeleportsWhat() end
-    return { kind = "check", label = L[key], tooltip = tooltip,
+    return { kind = "check", default = default, label = L[key], tooltip = tooltip,
         get = function()
             local avoid = GPS.Avoids()
             local on = avoid and avoid[kind]
@@ -5325,7 +5326,7 @@ end
 -- The menu row for snapping into the tracker (on unless turned off); off
 -- while snapped in, the section leaves for the window.
 function GPS.SnapRow()
-    return { kind = "check", label = L["GPS_SNAP_TRACKER"],
+    return { kind = "check", default = true, label = L["GPS_SNAP_TRACKER"],
         get = function() local db = DB() return not (db and db.gpsNeverDock) end,
         set = function(v)
             local db = DB()
@@ -8208,8 +8209,9 @@ do
                 if db then db.gpsPopoutText = (v ~= 1) and v or nil end
                 Refresh()
             end)
-        local function Check(key, label, tooltip, get, set, name)
-            Add(key, label, name, { kind = "check", tooltip = tooltip, get = get, set = set })
+        -- default: on for a switch that is on unless turned off; off otherwise.
+        local function Check(key, label, tooltip, get, set, name, default)
+            Add(key, label, name, { kind = "check", tooltip = tooltip, get = get, set = set, default = default == true })
         end
         Check("plateBorder", L["GPS_PLATE_BORDER"], L["GPS_PLATE_BORDER_TT"],
             function() local d = DB() return d ~= nil and d.gpsPlateBorder == true end,
@@ -8226,12 +8228,12 @@ do
                     local d = DB()
                     if d then d[key] = Utils.OffOrNil(on) end
                     after()
-                end)
+                end, nil, true)
         end
         Switch("gpsArrow", L["GPS_ARROW"], L["GPS_ARROW_TT"], Refresh)
         -- The beacon's size (a player's ask, 2026-12-05), and its marks for an end up a tower.
         Add("beaconSize", L["GPS_BEACON_SIZE"], nil, { kind = "slider", tooltip = L["GPS_BEACON_SIZE_TT"],
-            min = 50, max = 200, step = 10,
+            min = 50, max = 200, step = 10, default = 100,
             get = function() local d = DB() return d and d.gpsBeaconScale or 100 end,
             set = function(v)
                 local d = DB()
@@ -8240,13 +8242,13 @@ do
             end })
         Switch("gpsBeaconRise", L["GPS_BEACON_RISE"], L["GPS_BEACON_RISE_TT"], Refresh)
         Switch("gpsBeaconHeight", L["GPS_BEACON_HEIGHT"], L["GPS_BEACON_HEIGHT_TT"], Refresh)
-        Check("gpsArrowBox", L["GPS_PLATE_SHOWN"], L["GPS_PLATE_SHOWN_TT"], GPS.ArrowBoxShown, GPS.SetArrowBox)
+        Check("gpsArrowBox", L["GPS_PLATE_SHOWN"], L["GPS_PLATE_SHOWN_TT"], GPS.ArrowBoxShown, GPS.SetArrowBox, nil, true)
         for _, line in ipairs(GPS.BOX_LINES) do
             Check(line.key, line.label, nil, function() return GPS.BoxLineShown(line.key) end,
-                function(on) GPS.SetBoxLine(line.key, on) end, Under(L["GPS_BOX_LINES"], line.label))
+                function(on) GPS.SetBoxLine(line.key, on) end, Under(L["GPS_BOX_LINES"], line.label), true)
         end
         Add("arrowTextSize", L["GPS_ARROW_BOX_SIZE"], nil, { kind = "slider", tooltip = L["GPS_ARROW_BOX_SIZE_TT"],
-            min = 80, max = 200, step = 10,
+            min = 80, max = 200, step = 10, default = 100,
             get = function() local d = DB() return d and d.gpsArrowTextScale or 100 end,
             set = function(v)
                 local d = DB()
@@ -8324,7 +8326,7 @@ do
                 if d then d.gpsAutoClose = on or nil end
             end)
         Add("arriveYards", L["GPS_ARRIVE_DISTANCE"], nil, { kind = "slider", tooltip = L["GPS_ARRIVE_DISTANCE_TT"],
-            min = 5, max = 50, step = 1,
+            min = 5, max = 50, step = 1, default = GPS.ARRIVE_SPOT or 8,
             get = function() return GPS.ArriveYards and GPS.ArriveYards() or 8 end,
             set = function(v)
                 local d = DB()
@@ -8371,7 +8373,7 @@ do
                       get = function() return GPS.TeleportLevel() end, set = GPS.SetTeleportLevel })
             else
                 local d = GPS.AvoidRow(kind)
-                Check("avoid_" .. kind, d.label, d.tooltip, d.get, d.set, Under(L["GPS_AVOID"], d.label))
+                Check("avoid_" .. kind, d.label, d.tooltip, d.get, d.set, Under(L["GPS_AVOID"], d.label), d.default)
             end
         end
         -- What the menus also switch: every setting has its row here.
@@ -8379,7 +8381,7 @@ do
                 { "autoLearn", GPS.AutoLearnRow }, { "nextOnly", GPS.NextOnlyRow }, { "launch", GPS.LaunchRow },
                 { "snap", GPS.SnapRow } }) do
             local d = pair[2]()
-            if d then Check(pair[1], d.label, d.tooltip, d.get, d.set) end
+            if d then Check(pair[1], d.label, d.tooltip, d.get, d.set, nil, d.default) end
         end
         local looks = {}
         for i, look in ipairs(GPS.LOOKS) do looks[i] = { label = L[look[2]], value = look[1] } end
@@ -8399,14 +8401,26 @@ do
         local Arrow = ns.GPSArrow
         if Arrow then
             Check("targetButtons", L["GPS_TARGET_BUTTONS"], L["GPS_TARGET_BUTTONS_TT"], Arrow.TargetButtonsShown,
-                Arrow.SetTargetButtons)
-            Check("useIcons", L["GPS_USE_ICONS"], L["GPS_USE_ICONS_TT"], Arrow.UseIcons, Arrow.SetUseIcons)
-            Check("targetPairs", L["GPS_TARGET_PAIRS"], L["GPS_TARGET_PAIRS_TT"], Arrow.TargetPairs, Arrow.SetTargetPairs)
+                Arrow.SetTargetButtons, nil, true)
+            Check("useIcons", L["GPS_USE_ICONS"], L["GPS_USE_ICONS_TT"], Arrow.UseIcons, Arrow.SetUseIcons, nil, true)
+            Check("targetPairs", L["GPS_TARGET_PAIRS"], L["GPS_TARGET_PAIRS_TT"], Arrow.TargetPairs, Arrow.SetTargetPairs,
+                nil, true)
             Check("targetIconsOnly", L["GPS_TARGET_ICONS_ONLY"], L["GPS_TARGET_ICONS_ONLY_TT"], Arrow.TargetIconsOnly,
                 Arrow.SetTargetIconsOnly)
         end
         if GPS.TomTom then GPS.TomTom.AddRows(Check) end
         return rows
+    end
+
+    -- Reset to default: a row is set only where it differs (a setter plans
+    -- the route again or moves the window), then the line colors.
+    function OptionsPage.Reset()
+        for _, row in ipairs(OptionsPage.Rows()) do
+            local c = row.control
+            if c.default ~= nil and c.set and c.get() ~= c.default then c.set(c.default) end
+        end
+        for _, way in ipairs(OptionsPage.LINE_WAYS) do OptionsPage.SetLineColor(way[1], nil) end
+        Refresh()
     end
 
     -- The page in sections: routes, the line, its colors, the arrow, the
@@ -8582,7 +8596,7 @@ EasyFind.API.RegisterExtension({
         if GPS.LaunchesWindow() then return GPS:CloseWindow() end
         if WorldMapFrame and WorldMapFrame:IsShown() and ToggleWorldMap then ToggleWorldMap() end
     end,
-    settings = OptionsPage.Build, settingsRows = OptionsPage.Rows,
+    settings = OptionsPage.Build, settingsRows = OptionsPage.Rows, resetSettings = OptionsPage.Reset,
 })
 -- Add > Route on a result's right-click (the work is Trip.lua's).
 EasyFind.API.RegisterAddTarget({

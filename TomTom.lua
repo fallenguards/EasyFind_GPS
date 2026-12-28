@@ -226,7 +226,7 @@ function Link.AddRows(Check)
     Check("tomtomFollow", L["GPS_TOMTOM_FOLLOW"], L["GPS_TOMTOM_FOLLOW_TT"], Link.Follows,
         function(on) Set("gpsFollowTomTom", on or nil) end)
     Check("tomtomHide", L["GPS_TOMTOM_HIDE"], L["GPS_TOMTOM_HIDE_TT"], Link.HidesArrow,
-        function(on) Set("gpsHideTomTomArrow", Utils.OffOrNil(on)) end)
+        function(on) Set("gpsHideTomTomArrow", Utils.OffOrNil(on)) end, nil, true)
     Check("tomtomSend", L["GPS_TOMTOM_SEND"], L["GPS_TOMTOM_SEND_TT"], Link.Sends,
         function(on) Set("gpsSendTomTom", on or nil) end)
 end
