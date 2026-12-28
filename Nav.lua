@@ -797,7 +797,8 @@ function Nav.FreshScratch() scratchMain, scratchPlan = NewScratch(), NewScratch(
 -- One tile's cost, prev and time per floor from g0 (a floor or seed costs).
 -- goal: A* to it; want: cell-wide buckets until `left` of them are reached.
 -- keep: fresh tables for the caller; rev: costs to reach g0; any: lines.
-local function TileSearch(w, t, g0, goal, want, left, keep, rev, any)
+-- cap: read no farther than that cost (the goal's cost nil past it).
+local function TileSearch(w, t, g0, goal, want, left, keep, rev, any, cap)
     local s = (Nav.yieldCo and corunning() == Nav.yieldCo) and scratchPlan or scratchMain
     local limit = Limit(w)
     local prev, closed = s.prev, s.closed
@@ -848,9 +849,13 @@ local function TileSearch(w, t, g0, goal, want, left, keep, rev, any)
             -- while this one waits cannot spoil it.
             pops = pops + 1
             if pops % 64 == 0 then Pause() end
-            local g = heap:Pop()
+            local g, reach = heap:Pop()
             if not g then
                 s.full = true
+                break
+            end
+            if cap and reach > cap then
+                cost[goal] = nil
                 break
             end
             if not closed[g] then
@@ -938,6 +943,7 @@ local function TileSearch(w, t, g0, goal, want, left, keep, rev, any)
     end
     local b = lo
     while b <= hi do
+        if cap and b * width > cap then return cost, prev, time end
         local list = buckets[b]
         local i = 1
         while list and i <= #list do
@@ -1208,8 +1214,8 @@ local function KeepFlood(w, key, g, rev)
 end
 
 -- Kept per floor, as every walk from one spot asks the same; rev: from
--- each side to g.
-local function ToEntrances(w, t, g, rev)
+-- each side to g. cap: only the sides within that cost, not kept.
+local function ToEntrances(w, t, g, rev, cap)
     local rk = (t.key * 131072 + g) * 2 + (rev and 1 or 0)
     local kept = Reach(w, rk)
     if kept then return kept[1], kept[2] end
@@ -1219,8 +1225,14 @@ local function ToEntrances(w, t, g, rev)
         local f = SideFloor(SideV(sides, tc.side[k]))
         if not want[f] then want[f], left = true, left + 1 end
     end
-    local cost, _, time = TileSearch(w, t, g, nil, want, left, nil, rev)
+    local cost, _, time = TileSearch(w, t, g, nil, want, left, nil, rev, nil, cap)
     local out, outT = EntranceCosts(w, t, cost, time)
+    if cap then
+        for node, c in pairs(out) do
+            if c > cap then out[node], outT[node] = nil, nil end
+        end
+        return out, outT
+    end
     KeepReach(w, rk, { out, outT })
     KeepFlood(w, t.key, g, rev)
     return out, outT
@@ -1524,12 +1536,11 @@ end
 -- the point is one (no tile decoded then; spotsIn holds the way in where a
 -- drop makes it differ), else searched once and kept, as every walk from
 -- one end asks the same. Where he stands, his tracked floor.
-local function End(w, x, y, indoors, rev)
+-- Where an end stands: its tile key and floor, then its tile, or for a
+-- baked spot its kept costs in place of the tile.
+local function EndAt(w, x, y, indoors, rev)
     local tt, tg = Tracked(w, x, y)
-    if tg then
-        local out, outT = ToEntrances(w, tt, tg, rev)
-        return tt.key, tg, out, outT
-    end
+    if tg then return tt.key, tg, tt end
     local k = mfloor(x) .. ":" .. mfloor(y)
     -- A baked spot holds the floor picked without Floors' want.
     local s = not indoors and not (Floors and Floors.Want(w.ci, x, y)) and BakedEnd(w, "spots", k, rev)
@@ -1538,14 +1549,20 @@ local function End(w, x, y, indoors, rev)
         local key, g = u(), u()
         if not TileDanger(w, key) then
             local rk = (key * 131072 + g) * 2 + (rev and 1 or 0)
-            local kept = Reach(w, rk) or KeepReach(w, rk, { Baked(u) })
-            return key, g, kept[1], kept[2]
+            return key, g, nil, Reach(w, rk) or KeepReach(w, rk, { Baked(u) })
         end
     end
     local t, g = Locate(w, x, y, indoors)
     if not g then return nil end
+    return t.key, g, t
+end
+
+local function End(w, x, y, indoors, rev)
+    local key, g, t, kept = EndAt(w, x, y, indoors, rev)
+    if not g then return nil end
+    if kept then return key, g, kept[1], kept[2] end
     local out, outT = ToEntrances(w, t, g, rev)
-    return t.key, g, out, outT
+    return key, g, out, outT
 end
 
 -- An end that is any floor within r yards of (x, y) (a dock or a landing
@@ -1774,6 +1791,13 @@ end
 
 local function NearKey(x, y, r) return mfloor(x) .. ":" .. mfloor(y) .. ":" .. r end
 
+-- A way inside one tile is looked for this far out first: times the
+-- straight line at the off-road weight, plus yards.
+local DIRECT_TIMES, DIRECT_SLACK = 2, 40
+-- Ends in two tiles no farther apart than HOP_YARDS: each end's sides
+-- read only this far first (times the straight line, plus yards).
+local HOP_YARDS, HOP_TIMES, HOP_SLACK = 200, 1.5, 20
+
 -- The walk from a to b: cost (running yards), the entrance sides it passes
 -- (pairs: leave a tile, enter the next), both ends' tile key and floor,
 -- and its time (yards walked, swimming slower): the ends' ways, each
@@ -1781,20 +1805,40 @@ local function NearKey(x, y, r) return mfloor(x) .. ":" .. mfloor(y) .. ":" .. r
 -- walk from b to a, searched from a (a drop goes one way).
 local function Walk(w, ax, ay, bx, by, opts)
     local rev = opts and opts.reverse or nil
-    local keyA, ga, fromA, fromAT = End(w, ax, ay, opts and opts.indoorsA, rev)
+    local keyA, ga, tileA, keptA = EndAt(w, ax, ay, opts and opts.indoorsA, rev)
     if not ga then return nil end
     local near = opts and opts.near
     local keyB, gb, toB, toBT, nearFloors, nearFloorsT
+    local fromA, fromAT, direct, directTime, tileB, keptB, hop
     if near then
+        if keptA then fromA, fromAT = keptA[1], keptA[2] else fromA, fromAT = ToEntrances(w, tileA, ga, rev) end
         toB, toBT, nearFloors, nearFloorsT = NearEnd(w, bx, by, near, keyA, not rev)
     else
-        keyB, gb, toB, toBT = End(w, bx, by, opts and opts.indoorsB, not rev)
+        keyB, gb, tileB, keptB = EndAt(w, bx, by, opts and opts.indoorsB, not rev)
+        if not gb then return nil end
+        local straight = msqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
+        -- An end not kept is read; two kept ends are priced as they were.
+        local loose = not (keptA and keptB)
+        -- One tile: the way inside it first. No side farther off than
+        -- that way betters it, so each end is read only that far.
+        if loose and keyA == keyB then
+            local out = DIRECT_TIMES * offRoad * straight + DIRECT_SLACK
+            local cost, _, time = TileSearch(w, Tile(w, keyA), ga, gb, nil, nil, nil, rev, nil, out)
+            direct, directTime = cost[gb], time[gb]
+        elseif loose and straight <= HOP_YARDS then
+            hop = HOP_TIMES * offRoad * straight + HOP_SLACK
+        end
+        local cap = direct or hop
+        if keptA then fromA, fromAT = keptA[1], keptA[2] else fromA, fromAT = ToEntrances(w, tileA, ga, rev, cap) end
+        if keptB then toB, toBT = keptB[1], keptB[2] else toB, toBT = ToEntrances(w, tileB, gb, not rev, cap) end
     end
     if not toB then return nil end
     local best, bestTime = mhuge, nil
     if nearFloors then
         local inTile = nearFloors[keyA]
         if inTile and inTile[ga] then best, bestTime = inTile[ga], nearFloorsT[keyA][ga] end
+    elseif direct then
+        best, bestTime = direct, directTime
     elseif keyA == keyB then
         local from = Reach(w, FloodKey(keyA, ga, rev))
         local into = Reach(w, FloodKey(keyA, gb, not rev))
@@ -1803,21 +1847,36 @@ local function Walk(w, ax, ay, bx, by, opts)
             if cost[gb] then best, bestTime = cost[gb], time[gb] else KeepFlood(w, keyA, ga, rev) end
         end
     end
-    -- B is reached only on ground A stands on; the grounds join only by
-    -- safe drops, so a higher limit searches.
-    local grounds = Limit(w) <= (w.data.safe or 0) and w.data.grounds
-    if grounds and best == mhuge then
-        wipe(onGround)
-        for node in pairs(fromA) do onGround[GroundOf(grounds, node)] = true end
-        local joined = false
-        for node in pairs(toB) do
-            if onGround[GroundOf(grounds, node)] then joined = true break end
-        end
-        if not joined then return nil end
-    end
     local reached, prev, cut
-    best, reached, prev, cut = Search(w, fromA, toB, bx, by, best, opts and opts.limit, near, rev)
-    if best == mhuge then return nil, cut end
+    -- A way found within what was read is the best there is: a better
+    -- one uses nearer sides still. None: read again in full.
+    if hop then
+        local found
+        found, reached, prev = Search(w, fromA, toB, bx, by, mhuge, opts and opts.limit, near, rev)
+        if found <= hop then
+            best = found
+        else
+            reached, prev, hop = nil, nil, nil
+            if not keptA then fromA, fromAT = ToEntrances(w, tileA, ga, rev) end
+            if not keptB then toB, toBT = ToEntrances(w, tileB, gb, not rev) end
+        end
+    end
+    if not hop then
+        -- B is reached only on ground A stands on; the grounds join only by
+        -- safe drops, so a higher limit searches.
+        local grounds = Limit(w) <= (w.data.safe or 0) and w.data.grounds
+        if grounds and best == mhuge then
+            wipe(onGround)
+            for node in pairs(fromA) do onGround[GroundOf(grounds, node)] = true end
+            local joined = false
+            for node in pairs(toB) do
+                if onGround[GroundOf(grounds, node)] then joined = true break end
+            end
+            if not joined then return nil end
+        end
+        best, reached, prev, cut = Search(w, fromA, toB, bx, by, best, opts and opts.limit, near, rev)
+        if best == mhuge then return nil, cut end
+    end
     local chain = {}
     local node = reached
     while node do
