@@ -278,6 +278,23 @@ function GPS:CanNavigate(data)
     return WorldPos(mapID, data.x or 0.5, data.y or 0.5) ~= nil
 end
 
+-- The button's hover: a row that stands for several spots names the one
+-- it leads to and that spot's zone.
+function GPS.RowButtonTip(data)
+    if not data then return L["CTX_GPS"] end
+    local name, zone
+    if data.placeOf and ns.MapSearch and ns.MapSearch.ResolvePlace then
+        ns.MapSearch.ResolvePlace(data)
+        name, zone = data.destName or data.name, data.zoneName
+    else
+        local dest = GPS.LeadsTo(data)
+        local info = dest ~= data and dest.mapID and C_Map.GetMapInfo(dest.mapID)
+        name, zone = dest.name, info and info.name
+    end
+    if not (name and zone) then return L["CTX_GPS"] end
+    return sformat(L["GPS_ROW_TO_FMT"], name, zone)
+end
+
 -- The GPS button just left of a navigable result row's own icon: a click
 -- navigates there (onNavigate(data), else the GPS page). Made once per row;
 -- nil, hidden, with the option off or nowhere to go. glyph: { r, g, b }.
@@ -301,13 +318,11 @@ function GPS.RowButton(row, data, size, onNavigate, glyph)
         end)
         btn:SetScript("OnEnter", function(self)
             self.tex:SetAlpha(1)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(L["CTX_GPS"])
-            GameTooltip:Show()
+            ns.ShowHintTooltip(self, "ANCHOR_RIGHT", GPS.RowButtonTip(self.data))
         end)
         btn:SetScript("OnLeave", function(self)
             self.tex:SetAlpha(0.75)
-            GameTooltip_Hide()
+            ns.HideHintTooltip(self)
         end)
         row.gpsBtn = btn
     end
