@@ -242,6 +242,23 @@ end
 -- tables follow the theme; Repaint reads them again on a theme change.
 local plates = {}   -- the beacon's and the arrow's
 WorldPin._plates = plates   -- dev tools
+
+-- The boxes' fill at the player's opacity: 100 is the fill as made, at 0
+-- only the text and icons show.
+local PLATE_ALPHA = 0.96
+function WorldPin.PlateOpacity()
+    local db = DB()
+    local pct = db and tonumber(db.gpsPlateOpacity)
+    return pct and math.max(0, math.min(100, pct)) or 100
+end
+
+local function PlateAlpha() return PLATE_ALPHA * WorldPin.PlateOpacity() / 100 end
+
+function WorldPin.ApplyPlateOpacity()
+    if not ns.SetRoundedRectBorderBgAlpha then return end
+    local alpha = PlateAlpha()
+    for i = 1, #plates do ns.SetRoundedRectBorderBgAlpha(plates[i], alpha) end
+end
 -- Its text in the arrow's and the beacon's own color (2026-12-05: white
 -- "looks a bit out of place ... compared to the arrow/beacon"), the lines
 -- under the step a little dimmer; a light theme's light fill keeps its text.
@@ -250,6 +267,7 @@ local function PaintPlate(p)
     p._efArtPath = ns.ClassicTreePiece("TopLeft")
     p._efArtCenter = p._efArtPath ~= nil
     ns.ApplyThemeFill(p)
+    if ns.SetRoundedRectBorderBgAlpha then ns.SetRoundedRectBorderBgAlpha(p, PlateAlpha()) end
     local theme = ns.Results and ns.Results.GetActiveTheme and ns.Results:GetActiveTheme()
     local main, faint
     if theme and theme.lightTheme then
@@ -303,7 +321,7 @@ function WorldPin.NewPlate(parent)
     local p = CreateFrame("Frame", nil, parent)
     if ns.CreateRoundedRectBorder then
         ns.CreateRoundedRectBorder(p)
-        ns.SetRoundedRectBorderBgAlpha(p, 0.96)
+        ns.SetRoundedRectBorderBgAlpha(p, PlateAlpha())
         ns.SetRoundedRectBorderEdgeShown(p, false)
     end
     local font = (ns.LEAF_FONT and _G[ns.LEAF_FONT]) and ns.LEAF_FONT or "GameFontHighlight"

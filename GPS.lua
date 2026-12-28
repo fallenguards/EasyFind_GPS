@@ -295,6 +295,19 @@ function GPS.RowButtonTip(data)
     return sformat(L["GPS_ROW_TO_FMT"], name, zone)
 end
 
+-- The window's fill: the player's own opacity, else EasyFind's.
+function GPS.WindowAlpha()
+    local db = DB()
+    local pct = db and tonumber(db.gpsWindowOpacity)
+    if pct then return math.max(0, math.min(100, pct)) / 100 end
+    return ns.GetSearchWindowAlpha()
+end
+
+function GPS.ApplyWindowOpacity()
+    local window = _G.EasyFindGPSPopout
+    if window then ns.SetRoundedRectBorderBgAlpha(window, GPS.WindowAlpha()) end
+end
+
 -- The GPS button just left of a navigable result row's own icon: a click
 -- navigates there (onNavigate(data), else the GPS page). Made once per row;
 -- nil, hidden, with the option off or nowhere to go. glyph: { r, g, b }.
@@ -7515,6 +7528,9 @@ local function BuildPopout()
     -- opacity setting, live restyle on a theme flip.
     ns.StyleMenuPanel(f)
     ns.SetRoundedRectBarHeight(f, 14)
+    -- Its own opacity, set again after each shared restyle.
+    f._efOnThemeRestyle = GPS.ApplyWindowOpacity
+    ns.SetRoundedRectBorderBgAlpha(f, GPS.WindowAlpha())
     -- The quest log's border, as around the map search panel, where the
     -- client has it. The template anchors itself a few pixels outside its
     -- parent; decorative only.
@@ -8262,6 +8278,26 @@ do
             Check(line.key, line.label, nil, function() return GPS.BoxLineShown(line.key) end,
                 function(on) GPS.SetBoxLine(line.key, on) end, Under(L["GPS_BOX_LINES"], line.label), true)
         end
+        Add("plateOpacity", L["GPS_PLATE_OPACITY"], nil, { kind = "slider", tooltip = L["GPS_PLATE_OPACITY_TT"],
+            min = 0, max = 100, step = 5, default = 100,
+            get = function() return WorldPin and WorldPin.PlateOpacity and WorldPin.PlateOpacity() or 100 end,
+            set = function(v)
+                local d = DB()
+                if d then d.gpsPlateOpacity = (v ~= 100) and v or nil end
+                if WorldPin and WorldPin.ApplyPlateOpacity then WorldPin.ApplyPlateOpacity() end
+            end })
+        -- The window follows EasyFind's own opacity until the player sets its own.
+        local function Follows()
+            return math.floor((ns.GetSearchWindowAlpha and ns.GetSearchWindowAlpha() or 1) * 100 + 0.5)
+        end
+        Add("windowOpacity", L["GPS_WINDOW_OPACITY"], nil, { kind = "slider", tooltip = L["GPS_WINDOW_OPACITY_TT"],
+            min = 0, max = 100, step = 5, default = Follows(),
+            get = function() local d = DB() return d and tonumber(d.gpsWindowOpacity) or Follows() end,
+            set = function(v)
+                local d = DB()
+                if d then d.gpsWindowOpacity = (v ~= Follows()) and v or nil end
+                if GPS.ApplyWindowOpacity then GPS.ApplyWindowOpacity() end
+            end })
         Add("arrowTextSize", L["GPS_ARROW_BOX_SIZE"], nil, { kind = "slider", tooltip = L["GPS_ARROW_BOX_SIZE_TT"],
             min = 80, max = 200, step = 10, default = 100,
             get = function() local d = DB() return d and d.gpsArrowTextScale or 100 end,
@@ -8571,7 +8607,9 @@ do
         PaintSwatches()
 
         Section(L["GPS_SEC_ARROW"])
-        for _, key in ipairs({ "gpsTargetMark", "beacon", "beaconSize", "arrowTextSize", "units" }) do Place(key) end
+        for _, key in ipairs({ "gpsTargetMark", "beacon", "beaconSize", "arrowTextSize", "units", "plateOpacity" }) do
+            Place(key)
+        end
         Key(L["GPS_TARGET_BIND"], "CLICK EasyFindGPSTarget:LeftButton")
         local lines = {}
         for i, line in ipairs(GPS.BOX_LINES) do lines[i] = line.key end
@@ -8582,7 +8620,7 @@ do
         end
 
         Section(L["GPS_SEC_WINDOW"])
-        for _, key in ipairs({ "textSize", "gpsCog", "style", "rim" }) do Place(key) end
+        for _, key in ipairs({ "textSize", "windowOpacity", "gpsCog", "style", "rim" }) do Place(key) end
         for _, key in ipairs({ "autoClose", "hideDone", "gpsRowButton", "nextOnly", "launch", "snap" }) do Place(key) end
 
         if rows.tomtomFollow then
