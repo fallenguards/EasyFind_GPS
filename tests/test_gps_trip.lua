@@ -435,8 +435,8 @@ function tests.along_wiredLikeTheMenusRow()
     local f = assert(io.open(H.Path("Trip.lua"), "rb"))
     local src = f:read("*a")
     f:close()
-    H.assertTrue(src:find('along:SetScript("OnClick", function() ns.GPS:SearchAlong(frame) end)', 1, true) ~= nil,
-        "the click")
+    H.assertTrue(src:find('if ed.run then return ed.run.stop() end\n        ns.GPS:SearchAlong(frame)', 1, true) ~= nil,
+        "the click, a run's own first")
     H.assertTrue(src:find("y = y + ADD_H + self:LayAlong(route)", 1, true) ~= nil, "its line counted")
 end
 

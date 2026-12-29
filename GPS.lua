@@ -1322,7 +1322,7 @@ local function UpdateEtaText(route)
         local s = surfaces[i]
         if s.SetEta then s:SetEta(route)
         elseif s.eta then
-            s.eta:SetText(eta)
+            s.eta:SetText(route and ns.GPSTrip.EtaLine(route, eta) or eta)
             if s.PlaceEtaTag then s:PlaceEtaTag(eta ~= "") end
         end
         if route and s.PlaceSearch then s:PlaceSearch(true) end
@@ -3517,7 +3517,8 @@ local function Render(container)
         local eta = ""
         if route.eta and route.eta > 0 then eta = EtaText(route.eta) end
         -- The trip editor stands where the title was: a plan under way says so here.
-        if container.trip and GPS.planning then Planner.Show(container.eta) else container.eta:SetText(eta) end
+        if container.trip and GPS.planning then Planner.Show(container.eta)
+        else container.eta:SetText(ns.GPSTrip.EtaLine(route, eta)) end
     end
     if container.trip then
         container.trip:Refresh(route)
@@ -4654,6 +4655,7 @@ local function BuildSurface(frame, opts)
         self.clearBtn:SetShown(hasRoute and not self.noClear)
         self.eta:SetShown(hasRoute)
         if not hasRoute then self.etaTag:Hide() end
+        ns.GPSTrip.LayRunBar(self, hasRoute and GPS.CurrentRoute() or nil)
         if self.titleBtn then self.titleBtn:SetShown(hasRoute) end
         -- With the trip's fields the track toggle sits on the time line.
         if self.track and self.trip then self.track:SetShown(hasRoute) end
@@ -8715,6 +8717,10 @@ EasyFind.API.RegisterAction("gps", "setStepLink", function(text, fn) GPS.SetStep
 EasyFind.API.RegisterAction("gps", "setCircuit", function(list) GPS.SetCircuit(list) end)
 EasyFind.API.RegisterAction("gps", "setStart", function(dest) return GPS:SetStart(dest) end)
 EasyFind.API.RegisterAction("gps", "clear", function() GPS:Clear() end)
+EasyFind.API.RegisterAction("gps", "setRun", function(run)
+    ns.GPSTrip.SetRun(run)
+    Refresh()
+end)
 EasyFind.API.RegisterAction("gps", "mapClickNavigates", function() return GPS.MapClickNavigates() end)
 -- For EasyFind's own rows and pins: the GPS button a row wears, and where the route goes.
 EasyFind.API.RegisterAction("gps", "rowButton", function(row, data, size, onNavigate, glyph)

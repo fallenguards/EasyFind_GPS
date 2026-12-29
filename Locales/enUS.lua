@@ -10,6 +10,7 @@ L["GPS_MAP_TIP_LINK"]                   = "EasyFind: Map Search Tab and Utilitie
 L["GPS_TAB_TT"]                         = "Directions to a zone or point of interest, one step at a time."
 L["GPS_EMPTY"]                          = "No route yet. Right-click a zone or point of interest in the results to navigate there."
 L["GPS_TO_ETA_FMT"]                     = "To %s: %s"
+L["GPS_RUN_ETA_FMT"]                    = "%s, %s away"
 L["GPS_ETA_WIP"]                        = "(WIP)"
 L["GPS_ETA_WIP_TT"]                     = "Please take ETAs with a grain of salt, as they are still being worked on."
 L["GPS_STEP_TRAVEL_FMT"]                = "Travel to %s"

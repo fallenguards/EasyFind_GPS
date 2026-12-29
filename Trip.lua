@@ -478,6 +478,73 @@ function Editor:FocusStart()
 end
 
 -- A field before the destination whose places are those along the way.
+-- ==== a run of many stops ====================================================
+
+-- An extension's run (the gps setRun action): a gathering run's stops, one
+-- route each. text ("Node 14 of 61"), at and of (the bar), skipText and
+-- skip, stopText and stop (the add row's words while it is on); nil, none.
+function Trip.SetRun(run)
+    local ok = type(run) == "table" and type(run.text) == "string"
+        and type(run.skip) == "function" and type(run.stop) == "function"
+        and type(run.skipText) == "string" and type(run.stopText) == "string"
+    ns.GPS.run = ok and run or nil
+end
+
+-- The run while a route of it is under way, or nil.
+function Trip.Run(route)
+    return route and not route.arrived and ns.GPS.run or nil
+end
+
+-- The time line's words: a run's time is the way to its next stop alone.
+function Trip.EtaLine(route, time)
+    local run = Trip.Run(route)
+    if not run then return time end
+    return time ~= "" and L["GPS_RUN_ETA_FMT"]:format(run.text, time) or run.text
+end
+
+-- The run's thin bar under a page's time line.
+function Trip.LayRunBar(frame, route)
+    local run = Trip.Run(route)
+    local at, of = run and tonumber(run.at), run and tonumber(run.of)
+    local shown = at and of and of > 0 and frame.eta:IsShown()
+    local bar = frame.runBar
+    if not shown then
+        if bar then bar:Hide() end
+        return
+    end
+    if not bar then
+        bar = CreateFrame("Frame", nil, frame)
+        bar:SetHeight(2)
+        bar:SetPoint("TOPLEFT", frame.eta, "BOTTOMLEFT", 0, -3)
+        bar:SetPoint("RIGHT", frame, "RIGHT", -14, 0)
+        bar.track = bar:CreateTexture(nil, "ARTWORK")
+        bar.track:SetAllPoints()
+        bar.fill = bar:CreateTexture(nil, "OVERLAY")
+        bar.fill:SetPoint("TOPLEFT")
+        bar.fill:SetPoint("BOTTOMLEFT")
+        bar.fill:SetColorTexture(0.93, 0.84, 0.01, 1)
+        function bar.Fit()
+            bar.fill:SetWidth(mmax(1, (bar:GetWidth() or 0) * bar.share))
+        end
+        bar:SetScript("OnSizeChanged", bar.Fit)
+        frame.runBar = bar
+    end
+    local dim = ns.GPS.Ink(frame).dim
+    bar.track:SetColorTexture(dim[1], dim[2], dim[3], 0.35)
+    bar.share = math.min(1, mmax(0, at / of))
+    bar:Show()
+    bar.Fit()
+end
+
+-- The add row as a run's two words, or its own again.
+function Editor:LayRun(run)
+    self.run = run
+    self.ring:SetShown(not run)
+    self.plus:SetShown(not run)
+    self.addText:SetText(run and run.skipText or L["GPS_TRIP_ADD"])
+    self.alongText:SetText(run and run.stopText or L["GPS_ALONG"])
+end
+
 function Editor:SearchAlong()
     self.adding, self.along = "focus", true
     self:Refresh(Route())
@@ -941,7 +1008,8 @@ function Editor:Refresh(route)
     self.add:ClearAllPoints()
     self.add:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -y)
     self.add:SetPoint("RIGHT", self, "RIGHT", 0, 0)
-    for k = 1, 3 do self.addDots[k]:SetShown(not adding) end
+    self:LayRun(not adding and Trip.Run(route) or nil)
+    for k = 1, 3 do self.addDots[k]:SetShown(not adding and not self.run) end
     self.add:SetShown(not adding)
     if not adding then y = y + ADD_H + self:LayAlong(route) end
     -- Hidden in the window, the fields take no room: the time line rises.
@@ -1002,10 +1070,11 @@ function Trip.BuildEditor(frame)
         self.alongText:SetTextColor(c[1], c[2], c[3], 1)
     end
     add:SetScript("OnClick", function()
+        if ed.run then return ed.run.skip() end
         ed.adding = "focus"
         ed:Refresh(Route())
     end)
-    ed.add, ed.addText = add, addText
+    ed.add, ed.addText, ed.ring, ed.plus = add, addText, ring, plus
 
     -- Search along the route, the add row's other click (Editor:LayAlong).
     local along = CreateFrame("Button", nil, add)
@@ -1016,7 +1085,10 @@ function Trip.BuildEditor(frame)
     alongText._efOwnColor = true
     along:SetScript("OnEnter", function() alongText:SetTextColor(Utils.RGB(ns.GPS.Ink(frame).hover)) end)
     along:SetScript("OnLeave", function() alongText:SetTextColor(Utils.RGB(ns.GPS.Ink(frame).dim)) end)
-    along:SetScript("OnClick", function() ns.GPS:SearchAlong(frame) end)
+    along:SetScript("OnClick", function()
+        if ed.run then return ed.run.stop() end
+        ns.GPS:SearchAlong(frame)
+    end)
     ed.alongBtn, ed.alongText = along, alongText
 
     -- Our menus' panel, above the route's step buttons (a teleport's icon

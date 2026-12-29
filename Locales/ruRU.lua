@@ -221,6 +221,7 @@ L["GPS_SIZE_NEXT_ONLY"]                 = "Только следующий ша�
 L["GPS_STEP_CORPSE"]                    = "Вернитесь к своему трупу"
 L["GPS_STEP_SPIRIT_HEALER_FMT"]         = "Воскрешение: %s"
 L["GPS_TO_ETA_FMT"]                     = "До %s: %s"
+L["GPS_RUN_ETA_FMT"]                    = "%s, ещё %s"
 L["GPS_ETA_WIP"]                        = "(WIP)"
 L["GPS_ETA_WIP_TT"]                     = "Относитесь к расчетному времени с осторожностью: оно еще в работе."
 L["GPS_TRIP_ADD"]                       = "Добавить пункт назначения"
