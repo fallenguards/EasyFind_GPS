@@ -4,6 +4,13 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.20.1] - 2026-12-29
+
+### Fixed
+- **Beacon in battlegrounds**: the beacon no longer shows inside a battleground or an arena, and comes back when you leave
+
+---
+
 ## [1.20.0] - 2026-12-28
 
 ### Added
