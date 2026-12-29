@@ -31,7 +31,7 @@ function tests.theTagFollowsTheTime()
     local src = Read("GPS.lua")
     H.assertTrue(src:find("s%.eta:SetText%(route and ns%.GPSTrip%.EtaLine%(route, eta%) or eta%)%s+if s%.PlaceEtaTag then s:PlaceEtaTag%(eta ~= \"\"%) end") ~= nil,
         "placed as the time ticks")
-    H.assertTrue(src:find("container:PlaceEtaTag%(not route%.arrived and not GPS%.planning and route%.eta ~= nil and route%.eta > 0%)") ~= nil,
+    H.assertTrue(src:find("container:PlaceEtaTag%(not route%.arrived and not %(GPS%.planning and GPS%.Finding%(%)%) and route%.eta ~= nil and route%.eta > 0%)") ~= nil,
         "placed on a redraw, after the fonts are sized; never over a plan under way")
     H.assertTrue(src:find("container%.eta:SetText%(\"\"%)%s+container:PlaceEtaTag%(false%)") ~= nil, "gone on arrival")
     H.assertTrue(src:find("self%.eta:SetShown%(hasRoute%)%s+if not hasRoute then self%.etaTag:Hide%(%) end") ~= nil,

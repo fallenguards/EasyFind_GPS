@@ -36,9 +36,13 @@ local function Hold()
         end,
     })
     local src = Read("GPS.lua")
-    assert(load(Slice(src, "function GPS.Finding()"), "=GPS.lua Finding", "t", env))()
+    env.GetTime = function() return env.now or 100 end
+    env.GPS.RUN_HOLD = 3
+    for _, fn in ipairs({ "OnHold()", "BetweenHops(held)", "Finding()" }) do
+        assert(load(Slice(src, "function GPS." .. fn), "=GPS.lua " .. fn, "t", env))()
+    end
     assert(load(Slice(src, "function GPS.ShownRoute()"), "=GPS.lua ShownRoute", "t", env))()
-    w.GPS = GPS
+    w.GPS, w.env = GPS, env
     return w
 end
 
@@ -55,6 +59,31 @@ function tests.aRouteBeingFound_holdsTheOldOne()
     H.assertNil(w.GPS.ShownRoute(), "an arrival too")
     w.GPS.planning = nil
     H.assertEq(w.GPS.ShownRoute(), w.route, "nothing found in its place: back")
+end
+
+-- A run's skip: the last node's route stays up until the next is whole.
+function tests.betweenARunsHops_theLastOneStays()
+    local w = Hold()
+    local first = { dest = { name = "Chest run" }, ready = true }
+    w.route = first
+    w.GPS.run, w.env.now, w.GPS.planBegan = {}, 101, 100
+    H.assertEq(w.GPS.ShownRoute(), first)
+    w.GPS.planning = { name = "Chest run" }
+    H.assertEq(w.GPS.ShownRoute(), first, "the next hop being planned")
+    H.assertNil(w.GPS.Finding(), "no surface says a way is being found")
+    H.assertEq(w.GPS.OnHold(), "Chest run", "the planner keeps its full share")
+    w.GPS.planning = nil
+    w.route, w.jobs = { dest = { name = "Chest run" } }, 1
+    H.assertEq(w.GPS.ShownRoute(), first, "its walks being worked out")
+    w.env.now = 104
+    H.assertNil(w.GPS.ShownRoute(), "three seconds at most")
+    w.env.now, w.jobs, w.route.ready = 101, 0, true
+    H.assertEq(w.GPS.ShownRoute(), w.route, "whole: the next one")
+    w.GPS.planning = { name = "Booty Bay" }
+    H.assertNil(w.GPS.ShownRoute(), "another place: the old one goes")
+    w.GPS.planning = { name = "Chest run" }
+    w.GPS.run = nil
+    H.assertNil(w.GPS.ShownRoute(), "no run: as ever")
 end
 
 function tests.aNewRoute_waitsForItsWalks()
@@ -94,7 +123,7 @@ function tests.everyRouteMade_isHeldUntilReady()
         "ready at once with no walks to work out")
     H.assertTrue(src:find("route.ready = nil\n    AfterRoute(route.others ~= nil)", 1, true) ~= nil,
         "at login: held until its walks are back")
-    H.assertTrue(src:find("(GPS.Finding() and PLAN_BUDGET_MS or PLAN_BUDGET_BACK_MS)", 1, true) ~= nil,
+    H.assertTrue(src:find("(GPS.OnHold() and PLAN_BUDGET_MS or PLAN_BUDGET_BACK_MS)", 1, true) ~= nil,
         "walks a player waits for run at the waited-for pace")
 end
 

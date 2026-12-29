@@ -784,7 +784,7 @@ local function PlanStep()
         return
     end
     local Nav = ns.GPSNav
-    if Nav then Nav.sliceEnd = debugprofilestop() + (GPS.Finding() and PLAN_BUDGET_MS or PLAN_BUDGET_BACK_MS) end
+    if Nav then Nav.sliceEnd = debugprofilestop() + (GPS.OnHold() and PLAN_BUDGET_MS or PLAN_BUDGET_BACK_MS) end
     local before = collectgarbage("count")
     local ok, a, b, c = coroutine.resume(co)
     if Nav then Nav.sliceEnd = nil end
@@ -821,6 +821,7 @@ function GPS:Plan(name, build, done, quiet)
     Planner.co, Planner.again = coroutine.create(build), nil
     Planner.done, Planner.build, Planner.quiet = done, build, quiet
     GPS.planning = name and { name = name } or nil
+    if name then GPS.planBegan = GetTime() end
     Planner.dots = 1
     if name and not Planner.dotTicker then Planner.dotTicker = C_Timer.NewTicker(0.35, Planner.Tick) end
     if not quiet then Refresh() end
@@ -2491,7 +2492,7 @@ end
 -- once they are). Nothing of either shows meanwhile: no old way, no
 -- straight stand-ins, no steps that change (2026-12-11: "i dont get why we
 -- are doing this instead of holding until ready"). Nothing at work: shown.
-function GPS.Finding()
+function GPS.OnHold()
     if GPS.planning then return GPS.planning.name or "?" end
     local route = Route()
     if route and not route.arrived and not route.ready and (GPS:IsPlanning() or jobsPending > 0) then
@@ -2500,10 +2501,29 @@ function GPS.Finding()
     return nil
 end
 
+-- A run's next hop on its way (the gps setRun action): the last one stays
+-- on screen in its place, so nothing blinks between hops. RUN_HOLD seconds
+-- at most, and only toward the run's own name.
+GPS.RUN_HOLD = 3
+function GPS.BetweenHops(held)
+    local last = GPS.lastShown
+    return held and GPS.run and last and not last.arrived and last.dest and last.dest.name == held
+        and GetTime() - (GPS.planBegan or 0) < GPS.RUN_HOLD and last or nil
+end
+
+-- The place on hold as the surfaces say it; nil between a run's hops.
+function GPS.Finding()
+    local held = GPS.OnHold()
+    if GPS.BetweenHops(held) then return nil end
+    return held
+end
+
 -- The route the surfaces draw: none while one is on hold.
 function GPS.ShownRoute()
-    if GPS.Finding() then return nil end
-    return Route()
+    local held = GPS.OnHold()
+    if held then return GPS.BetweenHops(held) end
+    GPS.lastShown = Route()
+    return GPS.lastShown
 end
 
 -- Planned once the route is on screen, never in the way of showing it: what
@@ -2808,7 +2828,7 @@ function GPS:Clear(opts)
     if dest and MapSearch and MapSearch.ClearPinAt then MapSearch:ClearPinAt(dest.mapID, dest.x, dest.y) end
     local c = CharDB()
     if c then c.route, c.start = nil, nil end
-    GPS.picking = nil
+    GPS.picking, GPS.lastShown = nil, nil
     GPS:EndAlong()
     StopTicker()
     -- Nothing to follow now: what its walks decoded goes after a minute.
@@ -3500,7 +3520,7 @@ local function Render(container)
     end
     -- Folded, the title names the stop a trip heads for now, not its last.
     local nowStep = not route.arrived and route.steps and route.steps[route.active or 1]
-    if GPS.planning then
+    if GPS.planning and GPS.Finding() then
         Planner.Show(container.title)
     else
         container.title:SetText(sformat(L["GPS_TO_FMT"], nowStep and nowStep.name or route.dest.name or "?"))
@@ -3517,7 +3537,7 @@ local function Render(container)
         local eta = ""
         if route.eta and route.eta > 0 then eta = EtaText(route.eta) end
         -- The trip editor stands where the title was: a plan under way says so here.
-        if container.trip and GPS.planning then Planner.Show(container.eta)
+        if container.trip and GPS.planning and GPS.Finding() then Planner.Show(container.eta)
         else container.eta:SetText(ns.GPSTrip.EtaLine(route, eta)) end
     end
     if container.trip then
@@ -3550,7 +3570,7 @@ local function Render(container)
         ScaleFont(container.etaTagText, "GameFontHighlightSmall", scale and MAP_STEP_PX * scale)
     end
     -- The tag after the time, sized with the fonts above; not while a plan is under way.
-    container:PlaceEtaTag(not route.arrived and not GPS.planning and route.eta ~= nil and route.eta > 0)
+    container:PlaceEtaTag(not route.arrived and not (GPS.planning and GPS.Finding()) and route.eta ~= nil and route.eta > 0)
     -- A wrapped line is measured at the width it is given outright: a new
     -- row's anchors may not be placed yet when it is measured.
     local listW = container.list:GetWidth() or 0
