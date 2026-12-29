@@ -305,6 +305,8 @@ local function Update()
     local Pin = ns.GPSWorldPin
     local text, line, trip, note = Pin.PlateLines(route, left)
     plate:SetShown(text ~= nil)
+    local link = ns.GPS and ns.GPS.stepLink
+    Pin.SetPlateLink(plate, link and link.text or nil)
     if text then Pin.FillPlate(plate, text, line, trip, note) end
     frame:Show()
     StackFollow()

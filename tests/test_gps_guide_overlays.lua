@@ -44,6 +44,7 @@ local function Plate(db, gps)
         .. "\n" .. Cut(src, "function WorldPin.PlateLines(route, yards)", "\nend\n")
     local env = setmetatable({
         WorldPin = {}, mmax = math.max, mmin = math.min, PLATE_MAX_W = 240, sformat = string.format,
+        links = {}, wanted = {},
         WRAP_LINES = 4, Natural = function(fs) return fs:GetStringWidth() end,
         ns = { L = setmetatable({}, { __index = function(_, k) return k .. " %s" end }), GPS = gps },
     }, { __index = _G })
@@ -132,7 +133,7 @@ end
 
 function tests.theActions_areRegistered()
     local src = Source("GPS.lua")
-    for _, name in ipairs({ "deathSkip", "setStatus", "setCircuit" }) do
+    for _, name in ipairs({ "deathSkip", "setStatus", "setCircuit", "setStepLink" }) do
         H.assertTrue(src:find('EasyFind.API.RegisterAction("gps", "' .. name .. '"', 1, true) ~= nil, name)
     end
 end

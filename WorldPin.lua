@@ -271,6 +271,21 @@ end
 -- "looks a bit out of place ... compared to the arrow/beacon"), the lines
 -- under the step a little dimmer; a light theme's light fill keeps its text.
 local PLATE_SUB_DIM = 0.8
+
+-- Each plate's words to click, once made, and the words it is to show.
+local links = setmetatable({}, { __mode = "k" })
+local wanted = setmetatable({}, { __mode = "k" })
+
+-- A plate's words to click: dim as its lower lines, the step's color and
+-- a line under them while the mouse is over.
+local function PaintLink(link)
+    local p = link.plate
+    local r, g, b = (link.hot and p.text or p.sub):GetTextColor()
+    link.words:SetTextColor(r, g, b, 1)
+    link.under:SetColorTexture(r, g, b, 1)
+    link.under:SetShown(link.hot == true)
+end
+
 local function PaintPlate(p)
     p._efArtPath = ns.ClassicTreePiece("TopLeft")
     p._efArtCenter = p._efArtPath ~= nil
@@ -289,6 +304,53 @@ local function PaintPlate(p)
     p.note:SetTextColor(main[1], main[2], main[3], 1)
     p.sub:SetTextColor(faint[1], faint[2], faint[3], 1)
     p.sub2:SetTextColor(faint[1], faint[2], faint[3], 1)
+    if links[p] then PaintLink(links[p]) end
+end
+
+-- An extension's words to click, last on a plate (GPS.stepLink): plain
+-- words, no button art; under the mouse brighter and underlined.
+local function PlateLink(p)
+    if links[p] then return links[p] end
+    local link = CreateFrame("Button", nil, p)
+    link:SetFrameLevel(p:GetFrameLevel() + 5)
+    local words = link:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    words:SetPoint("CENTER")
+    words:SetShadowColor(0, 0, 0, 0)
+    words._efOwnColor = true
+    local under = link:CreateTexture(nil, "OVERLAY")
+    -- One screen pixel at any box size.
+    if PixelUtil and PixelUtil.SetHeight then PixelUtil.SetHeight(under, 1, 1) else under:SetHeight(1) end
+    under:SetPoint("TOPLEFT", words, "BOTTOMLEFT", 0, -1)
+    under:SetPoint("TOPRIGHT", words, "BOTTOMRIGHT", 0, -1)
+    link.plate, link.words, link.under = p, words, under
+    link:SetScript("OnEnter", function(self)
+        self.hot = true
+        PaintLink(self)
+    end)
+    link:SetScript("OnLeave", function(self)
+        self.hot = nil
+        PaintLink(self)
+    end)
+    link:SetScript("OnClick", function()
+        local set = ns.GPS and ns.GPS.stepLink
+        if set then xpcall(set.fn, geterrorhandler()) end
+    end)
+    -- A right-click on them opens the plate's menu, as beside them.
+    for _, event in ipairs({ "OnMouseDown", "OnMouseUp" }) do
+        link:SetScript(event, function(_, button)
+            local run = button == "RightButton" and p:GetScript(event)
+            if run then run(p, button) end
+        end)
+    end
+    links[p] = link
+    PaintLink(link)
+    return link
+end
+WorldPin.PlateLink = PlateLink
+
+-- The words a plate shows as its last line at its next fill; nil, none.
+function WorldPin.SetPlateLink(p, text)
+    wanted[p] = text
 end
 
 local function Repaint()
@@ -452,20 +514,23 @@ end
 -- onto more lines (WRAP_LINES at most), unless its switch cuts it to one.
 function WorldPin.FillPlate(p, text, sub, sub2, note)
     text, sub, sub2, note = text or "", sub or "", sub2 or "", note or ""
+    local link = wanted[p] or ""
     local GPS = ns.GPS
     local wrap = not (GPS and GPS.BoxLineShown) or GPS.BoxLineShown("gpsBoxWrap")
     if text == p.shownText and sub == p.shownSub and sub2 == p.shownSub2 and note == p.shownNote
-        and wrap == p.shownWrap then
+        and wrap == p.shownWrap and link == (p.shownLink or "") then
         return
     end
-    p.shownText, p.shownSub, p.shownSub2, p.shownNote, p.shownWrap = text, sub, sub2, note, wrap
+    p.shownText, p.shownSub, p.shownSub2, p.shownNote, p.shownWrap, p.shownLink = text, sub, sub2, note, wrap, link
+    local words = link ~= "" and WorldPin.PlateLink(p).words or nil
+    if words then words:SetText(link) end
     p.text:SetWordWrap(wrap)
     p.text:SetMaxLines(wrap and WRAP_LINES or 1)
     p.text:SetText(text)
     p.note:SetText(note)
     p.sub:SetText(sub)
     p.sub2:SetText(sub2)
-    local w = mmax(Natural(p.text), Natural(p.note), Natural(p.sub), Natural(p.sub2))
+    local w = mmax(Natural(p.text), Natural(p.note), Natural(p.sub), Natural(p.sub2), words and Natural(words) or 0)
     local inner = mmin(PLATE_MAX_W, mmax(60, w))
     p.text:SetWidth(inner)
     p.note:SetWidth(inner)
@@ -474,7 +539,23 @@ function WorldPin.FillPlate(p, text, sub, sub2, note)
     local above, h = StackLine(p, p.text, text, nil, 6)
     above, h = StackLine(p, p.note, note, above, h)
     above, h = StackLine(p, p.sub, sub, above, h)
-    h = select(2, StackLine(p, p.sub2, sub2, above, h))
+    above, h = StackLine(p, p.sub2, sub2, above, h)
+    local hit = links[p]
+    if hit then
+        hit:SetShown(words ~= nil)
+        if words then
+            local tall = words:GetStringHeight() or 10
+            hit:SetSize(Natural(words), tall)
+            hit:ClearAllPoints()
+            if above then
+                hit:SetPoint("TOP", above, "BOTTOM", 0, -2)
+                h = h + 2
+            else
+                hit:SetPoint("TOP", p, "TOP", 0, -6)
+            end
+            h = h + tall
+        end
+    end
     p:SetSize(inner + 20, h + 6)
 end
 

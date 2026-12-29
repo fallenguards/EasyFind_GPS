@@ -5294,6 +5294,13 @@ function GPS.SetStatus(text)
     GPS.status = type(text) == "string" and text ~= "" and text or nil
 end
 
+-- Words an extension puts last in that box, a click running its handler
+-- (the gps setStepLink action: a gathering run's "Skip step"), or nil.
+function GPS.SetStepLink(text, fn)
+    local ok = type(text) == "string" and text ~= "" and type(fn) == "function"
+    GPS.stepLink = ok and { text = text, fn = fn } or nil
+end
+
 -- A guide's farm circuit (the gps setCircuit action): its spots, { mapID,
 -- x, y } each in map fractions, drawn as a closed loop on the world map
 -- and the minimap; nil, fewer than three or across continents, none.
@@ -8704,6 +8711,7 @@ EasyFind.API.RegisterAction("gps", "arrowBox", function(on)
 end)
 EasyFind.API.RegisterAction("gps", "deathSkip", function(on) GPS.SetDeathSkip(on) end)
 EasyFind.API.RegisterAction("gps", "setStatus", function(text) GPS.SetStatus(text) end)
+EasyFind.API.RegisterAction("gps", "setStepLink", function(text, fn) GPS.SetStepLink(text, fn) end)
 EasyFind.API.RegisterAction("gps", "setCircuit", function(list) GPS.SetCircuit(list) end)
 EasyFind.API.RegisterAction("gps", "setStart", function(dest) return GPS:SetStart(dest) end)
 EasyFind.API.RegisterAction("gps", "clear", function() GPS:Clear() end)

@@ -35,7 +35,7 @@ globals = {
 
 -- WoW API globals (read-only)
 read_globals = {
-    "TomTom", "TomTomCrazyArrow", "GetNumQuestLogEntries", "GetQuestIndexForWatch", "GetQuestLogTitle", "QUEST_LOG", "GetNumQuestWatches", "UIErrorsFrame", "FlightMapFrame",
+    "PixelUtil", "TomTom", "TomTomCrazyArrow", "GetNumQuestLogEntries", "GetQuestIndexForWatch", "GetQuestLogTitle", "QUEST_LOG", "GetNumQuestWatches", "UIErrorsFrame", "FlightMapFrame",
     "QuestMapFrame_OpenToQuestDetails", "QuestMapLogTitleButton_OnEnter", "QUESTS_LABEL", "GetQuestUiMapID", "IsLoggedIn", "GetZoneText",
     "ObjectiveTrackerFrame", "QuestMapFrame", "QuestLogFrame",
     -- WoW Lua extensions

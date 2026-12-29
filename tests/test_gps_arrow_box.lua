@@ -47,9 +47,10 @@ local function Plate(gps)
         WorldPin = {}, mmax = math.max, mmin = math.min, PLATE_MAX_W = 240, sformat = string.format,
         WRAP_LINES = 4, Natural = function(fs) return fs:GetStringWidth() end,
         ns = { L = setmetatable({}, { __index = function(_, k) return k .. " %s" end }), GPS = gps },
+        links = {}, wanted = {},
     }, { __index = _G })
     assert(load(chunk, "=WorldPin.lua plate", "t", env))()
-    return env.WorldPin
+    return env.WorldPin, env
 end
 
 local function Line()
@@ -350,6 +351,101 @@ end
 
 -- The arrow's own right-click reaches the box's menu, the box hidden too;
 -- Shift held or unlocked, it stands aside for the drag.
+-- An extension's words to click (the gps setStepLink action): the box's
+-- last line, under "This step", the box as wide as they need, and gone
+-- with no room left when cleared.
+function tests.wordsToClick_areTheBoxsLastLine_andGoWhenCleared()
+    local Pin, env = Plate({ BoxLineShown = function() return true end })
+    local p = { text = Line(), note = Line(), sub = Line(), sub2 = Line() }
+    function p:SetSize(w, h) self.w, self.h = w, h end
+    local hit = Line()
+    function hit:SetSize(w, h) self.w, self.h = w, h end
+    hit.words = Line()
+    env.WorldPin.PlateLink = function(plate)
+        env.links[plate] = hit
+        return hit
+    end
+    env.wanted[p] = "Skip step"
+    Pin.FillPlate(p, "Travel on", "This step: 758 yd")
+    H.assertEq(hit.words.text, "Skip step")
+    H.assertTrue(hit.shown, "shown")
+    H.assertTrue(hit.under == p.sub, "under this step's line")
+    H.assertEq(hit.w, 9 * 6, "as wide as its words: nothing else takes the click")
+    H.assertEq(p.h, 6 + 10 + 2 + 10 + 2 + 10 + 6, "three lines' room")
+    env.wanted[p] = "Skip this step and lead me to the next"
+    Pin.FillPlate(p, "Travel on", "This step: 758 yd")
+    H.assertEq(p.w, 38 * 6 + 20, "the box widens to the words")
+    env.wanted[p] = nil
+    Pin.FillPlate(p, "Travel on", "This step: 758 yd")
+    H.assertFalse(hit.shown, "cleared: hidden")
+    H.assertEq(p.h, 6 + 10 + 2 + 10 + 6, "and its room given back")
+end
+
+-- The words are words: no button art, dim as the lines above until the
+-- mouse is over them, then the step's color with a line under; a click
+-- runs the extension's handler.
+function tests.theWords_wearNoButton_showTheHover_andAClickRunsTheHandler()
+    local src = Source("WorldPin.lua")
+    local chunk = "local links = {}\n" .. Cut(src, "local function PaintLink(link)", "\nend\n")
+        .. Cut(src, "local function PlateLink(p)", "WorldPin.PlateLink = PlateLink")
+    local made, ran = {}, 0
+    local function Region()
+        local r = {}
+        function r:SetPoint() end
+        function r:SetShadowColor() end
+        function r:SetHeight(h) self.height = h end
+        function r:SetTextColor(red) self.color = red end
+        function r:SetColorTexture(red) self.color = red end
+        function r:SetShown(on) self.shown = on end
+        return r
+    end
+    local gps = { stepLink = { text = "Skip step", fn = function() ran = ran + 1 end } }
+    local env = setmetatable({
+        WorldPin = {}, ns = { GPS = gps },
+        CreateFrame = function(kind, name, parent, template)
+            local f = { kind = kind, parent = parent, template = template, scripts = {} }
+            function f:SetFrameLevel(n) self.level = n end
+            function f:CreateFontString() self.fs = Region() return self.fs end
+            function f:CreateTexture() self.tex = Region() return self.tex end
+            function f:SetScript(k, fn) self.scripts[k] = fn end
+            made[#made + 1] = f
+            return f
+        end,
+        geterrorhandler = function() return function(err) error(err, 0) end end,
+    }, { __index = _G })
+    assert(load(chunk, "=WorldPin.lua link", "t", env))()
+    local plate = { text = { GetTextColor = function() return 1, 1, 1 end },
+                    sub = { GetTextColor = function() return 0.8, 0.8, 0.8 end },
+                    GetFrameLevel = function() return 3 end }
+    local menus = 0
+    function plate:GetScript(event)
+        return event == "OnMouseUp" and function(_, button) if button == "RightButton" then menus = menus + 1 end end or nil
+    end
+    local link = env.WorldPin.PlateLink(plate)
+    H.assertTrue(env.WorldPin.PlateLink(plate) == link, "made once")
+    H.assertEq(#made, 1)
+    H.assertEq(link.kind, "Button")
+    H.assertNil(link.template, "no button art")
+    H.assertTrue(link.parent == plate, "inside the box")
+    H.assertEq(link.fs.color, 0.8, "at rest, dim as the lines above")
+    H.assertFalse(link.tex.shown, "no line under")
+    link.scripts.OnEnter(link)
+    H.assertEq(link.fs.color, 1, "under the mouse, the step's color")
+    H.assertTrue(link.tex.shown, "and underlined")
+    link.scripts.OnLeave(link)
+    H.assertEq(link.fs.color, 0.8, "back as it was")
+    H.assertFalse(link.tex.shown)
+    link.scripts.OnClick(link)
+    H.assertEq(ran, 1, "a click runs the extension's handler")
+    link.scripts.OnMouseDown(link, "RightButton")
+    link.scripts.OnMouseUp(link, "RightButton")
+    link.scripts.OnMouseUp(link, "LeftButton")
+    H.assertEq(menus, 1, "a right-click opens the box's menu")
+    gps.stepLink = nil
+    link.scripts.OnClick(link)
+    H.assertEq(ran, 1, "none set: nothing, no error")
+end
+
 function tests.theArrowsRightClick_opensTheBoxsMenu()
     local src = Source("Arrow.lua")
     H.assertTrue(src:find('local clicker = CreateFrame%("Frame", nil, frame%)%s+clicker:SetAllPoints%(frame%)') ~= nil,
