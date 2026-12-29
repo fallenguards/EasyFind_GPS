@@ -77,6 +77,14 @@ local function DB() return EasyFind and EasyFind.db end
 local function Route() local g = ns and ns.GPS return g and g.ShownRoute and g.ShownRoute() end
 local function Enabled() local db = DB() return not (db and db.gpsWorldPin == false) end
 
+-- In a battleground or an arena a route leads to nothing: no beacon there.
+local inPvP = false
+function WorldPin.ReadPvP()
+    local _, kind = IsInInstance()
+    inPvP = kind == "pvp" or kind == "arena"
+    return inPvP
+end
+
 -- The look: "calm", a still funnel of light onto the emblem, or "flame",
 -- the moving fire. Calm is the default on WoW Forever, flame on retail.
 local function DefaultStyle() return (ns.Caps and ns.Caps.forever) and "calm" or "flame" end
@@ -963,6 +971,11 @@ local function Update(dt)
         return
     end
     if not frame then Build(host) end
+    if inPvP then
+        frame:Hide()
+        HideFace(host)
+        return
+    end
     -- A step that is a spell or an item has nowhere to walk to: no beacon,
     -- and the game's own marker stays hidden too.
     local current = route.steps and route.steps[route.active or 1]
@@ -1099,3 +1112,10 @@ end
 
 driver = CreateFrame("Frame")
 WorldPin._driver = driver   -- dev tools
+
+local zone = CreateFrame("Frame")
+zone:RegisterEvent("PLAYER_ENTERING_WORLD")
+zone:SetScript("OnEvent", function()
+    WorldPin.ReadPvP()
+    WorldPin:Refresh()
+end)
