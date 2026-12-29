@@ -71,7 +71,7 @@ local function fresh()
             return penv.WorldPin.PlateLines(r, yards)
         end,
         FillPlate = function() end,
-        SetPlateLink = function() end,
+        SetPlateLink = function() end, SetPlateBar = function() end,
     }
     ns.GPSFollow = {
         Now = function()

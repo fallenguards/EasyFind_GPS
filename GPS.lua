@@ -5250,6 +5250,9 @@ GPS.BOX_LINES = {
     { key = "gpsBoxStep", label = _G["QUEST_DESCRIPTION"] or "Description" },
     { key = "gpsBoxThisStep", label = L["GPS_BOX_THIS_STEP"] },
     { key = "gpsBoxTotal", label = L["GPS_BOX_TOTAL"] },
+    { key = "gpsBoxProgress", label = L["GPS_BOX_PROGRESS"] },
+    { key = "gpsBoxBar", label = L["GPS_BOX_BAR"] },
+    { key = "gpsBoxSkip", label = L["GPS_BOX_SKIP"] },
     { key = "gpsBoxWrap", label = L["GPS_BOX_WRAP"] },
 }
 

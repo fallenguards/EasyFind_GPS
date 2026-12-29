@@ -304,9 +304,14 @@ local function Update()
     art:SetRotation(bearing - facing + mpi)
     local Pin = ns.GPSWorldPin
     local text, line, trip, note = Pin.PlateLines(route, left)
+    local GPS, Trip = ns.GPS, ns.GPSTrip
+    local link = GPS and GPS.stepLink and GPS.BoxLineShown("gpsBoxSkip") and GPS.stepLink.text or nil
+    local share = Trip and GPS.BoxLineShown("gpsBoxBar") and Trip.RunShare(route) or nil
+    -- Every line of text off: the bar or the words to click alone.
+    if not text and (link or share) and GPS.ArrowBoxShown() then text, line, trip, note = "", "", "", "" end
     plate:SetShown(text ~= nil)
-    local link = ns.GPS and ns.GPS.stepLink
-    Pin.SetPlateLink(plate, link and link.text or nil)
+    Pin.SetPlateLink(plate, link)
+    Pin.SetPlateBar(plate, share)
     if text then Pin.FillPlate(plate, text, line, trip, note) end
     frame:Show()
     StackFollow()

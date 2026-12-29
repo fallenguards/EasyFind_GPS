@@ -145,7 +145,7 @@ local function fresh(opts)
         Tint = function() end,
         PlateLines = function() return "Step", nil, nil, nil end,
         FillPlate = function() end,
-        SetPlateLink = function() end,
+        SetPlateLink = function() end, SetPlateBar = function() end,
     }
     -- opts.aim: what the arrow follows (none: the arrow is never made).
     ns.GPSFollow = { Now = function() return opts.aim end, Axes = function() return { 1, 0, 0, 1 } end }

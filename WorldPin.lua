@@ -35,6 +35,7 @@ local WHITE = "Interface\\Buttons\\WHITE8x8"
 
 local THROTTLE = 0.05
 local PLATE_MAX_W = 240
+local PLATE_TOP, PLATE_SIDE = 8, 9   -- the text's room to the plate's edge, its round ends
 local WRAP_LINES = 4   -- a wrapped step's lines at most; the rest on hover
 local BEAM_H = 520
 local CORE_W, GLOW_W, HELIX_W = 18, 34, 60
@@ -275,6 +276,9 @@ local PLATE_SUB_DIM = 0.8
 -- Each plate's words to click, once made, and the words it is to show.
 local links = setmetatable({}, { __mode = "k" })
 local wanted = setmetatable({}, { __mode = "k" })
+-- Each plate's run bar, once made, and how full it is to show.
+local bars = setmetatable({}, { __mode = "k" })
+local shares = setmetatable({}, { __mode = "k" })
 
 -- A plate's words to click: dim as its lower lines, the step's color and
 -- a line under them while the mouse is over.
@@ -396,7 +400,7 @@ function WorldPin.NewPlate(parent)
     end
     local font = (ns.LEAF_FONT and _G[ns.LEAF_FONT]) and ns.LEAF_FONT or "GameFontHighlight"
     local text = p:CreateFontString(nil, "OVERLAY", font)
-    text:SetPoint("TOP", p, "TOP", 0, -6)
+    text:SetPoint("TOP", p, "TOP", 0, -PLATE_TOP)
     text:SetJustifyH("CENTER")
     text:SetWordWrap(false)
     text:SetShadowColor(0, 0, 0, 0)
@@ -498,7 +502,7 @@ local function StackLine(p, fs, s, above, h)
         fs:SetPoint("TOP", above, "BOTTOM", 0, -2)
         h = h + 2
     else
-        fs:SetPoint("TOP", p, "TOP", 0, -6)
+        fs:SetPoint("TOP", p, "TOP", 0, -PLATE_TOP)
     end
     return fs, h + (fs:GetStringHeight() or 10)
 end
@@ -509,19 +513,46 @@ local function Natural(fs)
     return unbounded and unbounded(fs) or fs:GetStringWidth() or 0
 end
 
+-- A run's thin bar on a plate, under the progress line: how far it is.
+local BAR_H = 6   -- its room, the 2 px bar at the bottom
+function WorldPin.PlateBar(p)
+    local bar = CreateFrame("Frame", nil, p)
+    local track = bar:CreateTexture(nil, "ARTWORK")
+    track:SetPoint("BOTTOMLEFT")
+    track:SetPoint("BOTTOMRIGHT")
+    track:SetHeight(2)
+    local fill = bar:CreateTexture(nil, "OVERLAY")
+    fill:SetPoint("BOTTOMLEFT")
+    fill:SetHeight(2)
+    function bar.Lay(width, share)
+        local r, g, b = p.text:GetTextColor()
+        track:SetColorTexture(r, g, b, 0.25)
+        fill:SetColorTexture(r, g, b, 1)
+        bar:SetSize(width, BAR_H)
+        fill:SetWidth(mmax(1, width * share))
+    end
+    function bar.GetStringHeight() return BAR_H end
+    return bar
+end
+
+-- How full a plate's bar shows at its next fill; nil, no bar.
+function WorldPin.SetPlateBar(p, share) shares[p] = share end
+
 -- New lines on a plate, sized to them, the shown ones stacked from the
 -- top; the same again does nothing. A step too long for the plate runs
 -- onto more lines (WRAP_LINES at most), unless its switch cuts it to one.
 function WorldPin.FillPlate(p, text, sub, sub2, note)
     text, sub, sub2, note = text or "", sub or "", sub2 or "", note or ""
     local link = wanted[p] or ""
+    local share = shares[p]
     local GPS = ns.GPS
     local wrap = not (GPS and GPS.BoxLineShown) or GPS.BoxLineShown("gpsBoxWrap")
     if text == p.shownText and sub == p.shownSub and sub2 == p.shownSub2 and note == p.shownNote
-        and wrap == p.shownWrap and link == (p.shownLink or "") then
+        and wrap == p.shownWrap and link == (p.shownLink or "") and share == p.shownShare then
         return
     end
     p.shownText, p.shownSub, p.shownSub2, p.shownNote, p.shownWrap, p.shownLink = text, sub, sub2, note, wrap, link
+    p.shownShare = share
     local words = link ~= "" and WorldPin.PlateLink(p).words or nil
     if words then words:SetText(link) end
     p.text:SetWordWrap(wrap)
@@ -536,8 +567,14 @@ function WorldPin.FillPlate(p, text, sub, sub2, note)
     p.note:SetWidth(inner)
     p.sub:SetWidth(inner)
     p.sub2:SetWidth(inner)
-    local above, h = StackLine(p, p.text, text, nil, 6)
+    local above, h = StackLine(p, p.text, text, nil, PLATE_TOP)
     above, h = StackLine(p, p.note, note, above, h)
+    if share and not bars[p] then bars[p] = WorldPin.PlateBar(p) end
+    local bar = bars[p]
+    if bar then
+        if share then bar.Lay(inner, share) end
+        above, h = StackLine(p, bar, share and "bar" or "", above, h)
+    end
     above, h = StackLine(p, p.sub, sub, above, h)
     above, h = StackLine(p, p.sub2, sub2, above, h)
     local hit = links[p]
@@ -551,12 +588,17 @@ function WorldPin.FillPlate(p, text, sub, sub2, note)
                 hit:SetPoint("TOP", above, "BOTTOM", 0, -2)
                 h = h + 2
             else
-                hit:SetPoint("TOP", p, "TOP", 0, -6)
+                hit:SetPoint("TOP", p, "TOP", 0, -PLATE_TOP)
             end
             h = h + tall
         end
     end
-    p:SetSize(inner + 20, h + 6)
+    h = h + PLATE_TOP
+    -- The ends are half circles: at the first line's top they have come in
+    -- this far, more on a taller plate.
+    local r = h / 2
+    local curve = r - math.sqrt(r * r - (r - PLATE_TOP) ^ 2)
+    p:SetSize(inner + 2 * (curve + PLATE_SIDE), h)
 end
 
 -- What the plate says, each line by its switch: the step; "This step: 119
@@ -573,7 +615,7 @@ function WorldPin.PlateLines(route, yards)
     if GPS.BoxLineShown("gpsBoxStep") then
         text = GPS.StepText and GPS.StepText(step, true) or (step and step.text or "")
     end
-    local note = GPS.status or ""
+    local note = GPS.BoxLineShown("gpsBoxProgress") and GPS.status or ""
     local Eta = GPS.EtaText
     local landing = ns.GPSFlights and ns.GPSFlights.LandingLine()
     if landing then

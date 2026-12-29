@@ -502,11 +502,17 @@ function Trip.EtaLine(route, time)
     return time ~= "" and L["GPS_RUN_ETA_FMT"]:format(run.text, time) or run.text
 end
 
--- The run's thin bar under a page's time line.
-function Trip.LayRunBar(frame, route)
+-- How far a run is, 0 to 1; nil without one that counts.
+function Trip.RunShare(route)
     local run = Trip.Run(route)
     local at, of = run and tonumber(run.at), run and tonumber(run.of)
-    local shown = at and of and of > 0 and frame.eta:IsShown()
+    return at and of and of > 0 and math.min(1, mmax(0, at / of)) or nil
+end
+
+-- The run's thin bar under a page's time line.
+function Trip.LayRunBar(frame, route)
+    local share = Trip.RunShare(route)
+    local shown = share and frame.eta:IsShown()
     local bar = frame.runBar
     if not shown then
         if bar then bar:Hide() end
@@ -531,7 +537,7 @@ function Trip.LayRunBar(frame, route)
     end
     local dim = ns.GPS.Ink(frame).dim
     bar.track:SetColorTexture(dim[1], dim[2], dim[3], 0.35)
-    bar.share = math.min(1, mmax(0, at / of))
+    bar.share = share
     bar:Show()
     bar.Fit()
 end

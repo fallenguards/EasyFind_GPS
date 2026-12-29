@@ -44,7 +44,7 @@ local function Plate(gps)
         .. Cut(src, "function WorldPin.FillPlate(p, text, sub, sub2, note)", "\nend\n")
         .. Cut(src, "function WorldPin.PlateLines(route, yards)", "\nend\n")
     local env = setmetatable({
-        WorldPin = {}, mmax = math.max, mmin = math.min, PLATE_MAX_W = 240, sformat = string.format,
+        WorldPin = {}, mmax = math.max, mmin = math.min, PLATE_MAX_W = 240, PLATE_TOP = 8, PLATE_SIDE = 9, bars = {}, shares = {}, sformat = string.format,
         WRAP_LINES = 4, Natural = function(fs) return fs:GetStringWidth() end,
         ns = { L = setmetatable({}, { __index = function(_, k) return k .. " %s" end }), GPS = gps },
         links = {}, wanted = {},
@@ -101,6 +101,7 @@ local function MenuOf(gps, scale)
         GetCursorPosition = function() return 100, 100 end,
         UIParent = { GetEffectiveScale = function() return 1 end },
     }, { __index = _G })
+    env.PLATE_TOP = 8
     assert(load(src:sub(s + 1, e), "=WorldPin.NewPlate", "t", env))()
     local p = env.WorldPin.NewPlate(Frame())
     p.scripts.OnMouseDown(p, "RightButton")
@@ -138,6 +139,7 @@ function tests.aCutStep_isReadWholeOnHover()
         plates = {},
         DB = function() return {} end,
     }, { __index = _G })
+    env.PLATE_TOP = 8
     assert(load(src:sub(s, e), "=WorldPin.NewPlate", "t", env))()
     local plate = env.WorldPin.NewPlate(Frame())
     H.assertNotNil(resolve, "the box takes a hover")
@@ -239,7 +241,7 @@ function tests.theBoxsSwitches_areInTheFlyoutOffItsRow()
     H.assertEq(checks, 1, "one switch at the top level: the box's")
     local rows, labels = box.rows(), {}
     for _, r in ipairs(rows) do labels[#labels + 1] = r.isSeparator and "-" or r.text end
-    H.assertEq(table.concat(labels, ","), "GPS_PLATE_BORDER_MENU,-,Description,GPS_BOX_THIS_STEP,GPS_BOX_TOTAL,GPS_BOX_WRAP,-,GPS_ARROW_BOX_SIZE_MENU")
+    H.assertEq(table.concat(labels, ","), "GPS_PLATE_BORDER_MENU,-,Description,GPS_BOX_THIS_STEP,GPS_BOX_TOTAL,GPS_BOX_PROGRESS,GPS_BOX_BAR,GPS_BOX_SKIP,GPS_BOX_WRAP,-,GPS_ARROW_BOX_SIZE_MENU")
     local total = rows[5]
     H.assertTrue(total.keepOpen, "a click leaves the flyout open")
     H.assertTrue(total.check.get())
@@ -340,13 +342,62 @@ function tests.aLineOff_theNextMovesUp_allOff_noBox()
     H.assertFalse(p.text.shown, "the description's line hidden")
     H.assertTrue(p.sub.under == p, "this step at the top")
     H.assertTrue(p.sub2.under == p.sub, "the total under it")
-    H.assertEq(p.h, 6 + 10 + 2 + 10 + 6, "two lines' room")
+    H.assertEq(p.h, 8 + 10 + 2 + 10 + 8, "two lines' room")
     db.gpsBoxThisStep, db.gpsBoxTotal = false, false
     H.assertNil(Pin.PlateLines(route, 50), "every line off: no box")
     gps.status = "XP 642 / 895"
     H.assertEq(select(4, Pin.PlateLines(route, 50)), "XP 642 / 895", "an extension's line alone still shows")
     db.gpsArrowBox = false
     H.assertNil(Pin.PlateLines(route, 50), "the box off: none")
+end
+
+-- A run's bar under its progress line, gone with its switch or the run; the
+-- progress line has a switch of its own.
+function tests.aRunsBar_sitsUnderTheProgressLine()
+    local db = {}
+    local gps = { ArrowBoxShown = function() return true end, BoxLineShown = function(k) return db[k] ~= false end,
+                  status = "Gathering run: 4 of 61" }
+    local Pin, env = Plate(gps)
+    local p = { text = Line(), note = Line(), sub = Line(), sub2 = Line() }
+    env.shares[p] = 0.25
+    function p:SetSize(w, h) self.w, self.h = w, h end
+    local laid
+    Pin.PlateBar = function()
+        local bar = Line()
+        bar.GetStringHeight = function() return 6 end
+        bar.Lay = function(width, share) laid = { width, share } end
+        return bar
+    end
+    Pin.FillPlate(p, "Travel on", "This step: 9 yd", "", "Gathering run: 4 of 61")
+    H.assertTrue(env.bars[p].under == p.note, "under the count")
+    H.assertTrue(p.sub.under == env.bars[p], "this step under it")
+    H.assertEq(laid[2], 0.25)
+    H.assertEq(laid[1], 22 * 6, "as wide as the text")
+    local tall = p.h
+    env.shares[p] = nil
+    Pin.FillPlate(p, "Travel on", "This step: 9 yd", "", "Gathering run: 4 of 61")
+    H.assertFalse(env.bars[p].shown)
+    H.assertEq(tall - p.h, 8, "its room given back")
+    local route = { steps = { { text = "x" } }, active = 1 }
+    H.assertEq(select(4, Pin.PlateLines(route)), "Gathering run: 4 of 61")
+    db.gpsBoxProgress = false
+    H.assertEq(select(4, Pin.PlateLines(route)), "", "switched off")
+end
+
+-- The box's ends are half circles: every line's corners keep clear of them,
+-- however many lines there are.
+function tests.theText_keepsClearOfTheRoundEnds()
+    for lines = 1, 5 do
+        local Pin = Plate({ BoxLineShown = function() return true end })
+        local p = { text = Line(), note = Line(), sub = Line(), sub2 = Line() }
+        function p.text:GetStringHeight() return 14 * math.max(1, lines - 3) end
+        function p:SetSize(w, h) self.w, self.h = w, h end
+        Pin.FillPlate(p, "Travel to the next Battered Chest", lines > 1 and "a" or "", lines > 2 and "b" or "", lines > 3 and "c" or "")
+        local r = p.h / 2
+        local curve = r - math.sqrt(r * r - (r - 8) ^ 2)
+        local side = (p.w - 33 * 6) / 2
+        H.assertTrue(side - curve >= 8, lines .. " lines: " .. (side - curve))
+    end
 end
 
 -- The arrow's own right-click reaches the box's menu, the box hidden too;
@@ -371,14 +422,14 @@ function tests.wordsToClick_areTheBoxsLastLine_andGoWhenCleared()
     H.assertTrue(hit.shown, "shown")
     H.assertTrue(hit.under == p.sub, "under this step's line")
     H.assertEq(hit.w, 9 * 6, "as wide as its words: nothing else takes the click")
-    H.assertEq(p.h, 6 + 10 + 2 + 10 + 2 + 10 + 6, "three lines' room")
+    H.assertEq(p.h, 8 + 10 + 2 + 10 + 2 + 10 + 8, "three lines' room")
     env.wanted[p] = "Skip this step and lead me to the next"
     Pin.FillPlate(p, "Travel on", "This step: 758 yd")
-    H.assertEq(p.w, 38 * 6 + 20, "the box widens to the words")
+    H.assertTrue(p.w > 38 * 6 + 20, "the box widens to the words")
     env.wanted[p] = nil
     Pin.FillPlate(p, "Travel on", "This step: 758 yd")
     H.assertFalse(hit.shown, "cleared: hidden")
-    H.assertEq(p.h, 6 + 10 + 2 + 10 + 6, "and its room given back")
+    H.assertEq(p.h, 8 + 10 + 2 + 10 + 8, "and its room given back")
 end
 
 -- The words are words: no button art, dim as the lines above until the

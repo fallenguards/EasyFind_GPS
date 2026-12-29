@@ -43,7 +43,7 @@ local function Plate(db, gps)
         .. "\n" .. Cut(src, "function WorldPin.FillPlate(p, text, sub, sub2, note)", "\nend\n")
         .. "\n" .. Cut(src, "function WorldPin.PlateLines(route, yards)", "\nend\n")
     local env = setmetatable({
-        WorldPin = {}, mmax = math.max, mmin = math.min, PLATE_MAX_W = 240, sformat = string.format,
+        WorldPin = {}, mmax = math.max, mmin = math.min, PLATE_MAX_W = 240, PLATE_TOP = 8, PLATE_SIDE = 9, bars = {}, shares = {}, sformat = string.format,
         links = {}, wanted = {},
         WRAP_LINES = 4, Natural = function(fs) return fs:GetStringWidth() end,
         ns = { L = setmetatable({}, { __index = function(_, k) return k .. " %s" end }), GPS = gps },
