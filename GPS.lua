@@ -5270,11 +5270,18 @@ GPS.BOX_LINES = {
     { key = "gpsBoxStep", label = _G["QUEST_DESCRIPTION"] or "Description" },
     { key = "gpsBoxThisStep", label = L["GPS_BOX_THIS_STEP"] },
     { key = "gpsBoxTotal", label = L["GPS_BOX_TOTAL"] },
-    { key = "gpsBoxProgress", label = L["GPS_BOX_PROGRESS"] },
-    { key = "gpsBoxBar", label = L["GPS_BOX_BAR"] },
-    { key = "gpsBoxSkip", label = L["GPS_BOX_SKIP"] },
+    { key = "gpsBoxProgress", label = L["GPS_BOX_PROGRESS"], fed = true },
+    { key = "gpsBoxBar", label = L["GPS_BOX_BAR"], fed = true },
+    { key = "gpsBoxSkip", label = L["GPS_BOX_SKIP"], fed = true },
     { key = "gpsBoxWrap", label = L["GPS_BOX_WRAP"] },
 }
+
+-- A line only an extension fills has a switch once one has filled it, or
+-- while it is off.
+function GPS.BoxLineOffered(line)
+    return not line.fed or GPS.fedLines[line.key] == true or not GPS.BoxLineShown(line.key)
+end
+GPS.fedLines = {}
 
 function GPS.ArrowBoxShown()
     local db = DB()
@@ -5317,6 +5324,7 @@ end
 -- action: a guide's grind progress), or nil.
 function GPS.SetStatus(text)
     GPS.status = type(text) == "string" and text ~= "" and text or nil
+    if GPS.status then GPS.fedLines.gpsBoxProgress = true end
 end
 
 -- Words an extension puts last in that box, a click running its handler
@@ -5324,6 +5332,7 @@ end
 function GPS.SetStepLink(text, fn)
     local ok = type(text) == "string" and text ~= "" and type(fn) == "function"
     GPS.stepLink = ok and { text = text, fn = fn } or nil
+    if ok then GPS.fedLines.gpsBoxSkip = true end
 end
 
 -- A guide's farm circuit (the gps setCircuit action): its spots, { mapID,
@@ -8307,8 +8316,10 @@ do
         Switch("gpsBeaconHeight", L["GPS_BEACON_HEIGHT"], L["GPS_BEACON_HEIGHT_TT"], Refresh)
         Check("gpsArrowBox", L["GPS_PLATE_SHOWN"], L["GPS_PLATE_SHOWN_TT"], GPS.ArrowBoxShown, GPS.SetArrowBox, nil, true)
         for _, line in ipairs(GPS.BOX_LINES) do
-            Check(line.key, line.label, nil, function() return GPS.BoxLineShown(line.key) end,
-                function(on) GPS.SetBoxLine(line.key, on) end, Under(L["GPS_BOX_LINES"], line.label), true)
+            if GPS.BoxLineOffered(line) then
+                Check(line.key, line.label, nil, function() return GPS.BoxLineShown(line.key) end,
+                    function(on) GPS.SetBoxLine(line.key, on) end, Under(L["GPS_BOX_LINES"], line.label), true)
+            end
         end
         Add("plateOpacity", L["GPS_PLATE_OPACITY"], nil, { kind = "slider", tooltip = L["GPS_PLATE_OPACITY_TT"],
             min = 0, max = 100, step = 5, default = 100,

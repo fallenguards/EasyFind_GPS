@@ -468,9 +468,11 @@ function WorldPin.NewPlate(parent)
                         WorldPin.ApplyPlateBorders()
                     end }), { isSeparator = true } }
                 for _, line in ipairs(GPS.BOX_LINES) do
-                    rows[#rows + 1] = GPS.CheckFlyoutRow({ label = line.label,
-                        get = function() return GPS.BoxLineShown(line.key) end,
-                        set = function(on) GPS.SetBoxLine(line.key, on) end })
+                    if GPS.BoxLineOffered(line) then
+                        rows[#rows + 1] = GPS.CheckFlyoutRow({ label = line.label,
+                            get = function() return GPS.BoxLineShown(line.key) end,
+                            set = function(on) GPS.SetBoxLine(line.key, on) end })
+                    end
                 end
                 rows[#rows + 1] = { isSeparator = true }
                 rows[#rows + 1] = GPS.ArrowBoxSizeRow()

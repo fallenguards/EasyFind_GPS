@@ -241,7 +241,7 @@ function tests.theBoxsSwitches_areInTheFlyoutOffItsRow()
     H.assertEq(checks, 1, "one switch at the top level: the box's")
     local rows, labels = box.rows(), {}
     for _, r in ipairs(rows) do labels[#labels + 1] = r.isSeparator and "-" or r.text end
-    H.assertEq(table.concat(labels, ","), "GPS_PLATE_BORDER_MENU,-,Description,GPS_BOX_THIS_STEP,GPS_BOX_TOTAL,GPS_BOX_PROGRESS,GPS_BOX_BAR,GPS_BOX_SKIP,GPS_BOX_WRAP,-,GPS_ARROW_BOX_SIZE_MENU")
+    H.assertEq(table.concat(labels, ","), "GPS_PLATE_BORDER_MENU,-,Description,GPS_BOX_THIS_STEP,GPS_BOX_TOTAL,GPS_BOX_WRAP,-,GPS_ARROW_BOX_SIZE_MENU")
     local total = rows[5]
     H.assertTrue(total.keepOpen, "a click leaves the flyout open")
     H.assertTrue(total.check.get())
@@ -252,6 +252,26 @@ function tests.theBoxsSwitches_areInTheFlyoutOffItsRow()
     box.rows()[5].onClick()
     H.assertNil(db.gpsBoxTotal, "on, nothing stored")
     H.assertEq(refreshed(), 2, "redrawn on each change")
+end
+
+-- A line only an extension fills: its switch is there once one has, and
+-- while the line is off.
+function tests.anExtensionsLine_hasItsSwitchOnceFilled()
+    local db = {}
+    local GPS = Box(db)
+    local function Offered()
+        local out = {}
+        for _, line in ipairs(GPS.BOX_LINES) do
+            if line.fed and GPS.BoxLineOffered(line) then out[#out + 1] = line.key end
+        end
+        return table.concat(out, ",")
+    end
+    H.assertEq(Offered(), "", "no extension: none")
+    GPS.fedLines.gpsBoxProgress = true
+    H.assertEq(Offered(), "gpsBoxProgress")
+    GPS.fedLines.gpsBoxProgress = nil
+    db.gpsBoxSkip = false
+    H.assertEq(Offered(), "gpsBoxSkip", "off: its switch stays, to turn it back on")
 end
 
 -- The box's size in its flyout: the slider's setting, in steps.

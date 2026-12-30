@@ -13,7 +13,7 @@ local function Load()
     local env = H.newEnv()
     local ns = H.newNs(env)
     env.EasyFind._ns = ns
-    ns.GPS = { Ink = function() return { dim = { 0.5, 0.5, 0.5 } } end }
+    ns.GPS = { fedLines = {}, Ink = function() return { dim = { 0.5, 0.5, 0.5 } } end }
     ns.L = setmetatable({ GPS_RUN_ETA_FMT = "%s, %s away" }, { __index = function(_, k) return k end })
     H.loadModule("Trip.lua", env, ns)
     return ns.GPSTrip, ns, env
@@ -28,8 +28,10 @@ local tests = {}
 
 function tests.aRun_needsItsWordsAndHandlers()
     local Trip, ns = Load()
+    H.assertNil(ns.GPS.fedLines.gpsBoxBar, "no run yet: the bar has no switch")
     Trip.SetRun(Run(2, 61))
     H.assertTrue(ns.GPS.run ~= nil)
+    H.assertTrue(ns.GPS.fedLines.gpsBoxBar)
     for _, field in ipairs({ "text", "skip", "stop", "skipText", "stopText" }) do
         local run = Run(2, 61)
         run[field] = nil

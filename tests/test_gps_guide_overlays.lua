@@ -23,7 +23,7 @@ local function Setters()
     local chunk = Cut(Source("GPS.lua"), "function GPS.SetStatus(text)", "\nend\n")
         .. Cut(Source("GPS.lua"), "function GPS.SetCircuit(list)", "\nend\n")
     local redraws = { map = 0, mini = 0 }
-    local GPS = {}
+    local GPS = { fedLines = {} }
     local env = setmetatable({
         GPS = GPS,
         WorldPos = function(m, x, y) if m == 10 or m == 20 then return m / 10, x * 1000, y * 1000 end end,
@@ -72,6 +72,7 @@ function tests.aStatusLine_isTextOrNothing()
     local GPS = Setters()
     GPS.SetStatus("XP 642 / 895 (72%)")
     H.assertEq(GPS.status, "XP 642 / 895 (72%)")
+    H.assertTrue(GPS.fedLines.gpsBoxProgress, "its line has a switch from now on")
     GPS.SetStatus("")
     H.assertNil(GPS.status, "empty: none")
     GPS.SetStatus(42)

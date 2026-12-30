@@ -488,6 +488,7 @@ function Trip.SetRun(run)
         and type(run.skip) == "function" and type(run.stop) == "function"
         and type(run.skipText) == "string" and type(run.stopText) == "string"
     ns.GPS.run = ok and run or nil
+    if ok and tonumber(run.at) and tonumber(run.of) then ns.GPS.fedLines.gpsBoxBar = true end
 end
 
 -- The run while a route of it is under way, or nil.
