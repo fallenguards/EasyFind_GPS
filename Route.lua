@@ -261,7 +261,9 @@ local function BuildGraph(ctx)
     local taxiByCi = data.taxiByCi or {}
     -- Hops this account has flown, each way, over the estimate.
     local measured = ctx.flown or (ns.GPSFlights and ns.GPSFlights.Seconds)
+    Pause()
     for i = 1, #(data.legs or {}) do
+        if i % 256 == 0 then Pause() end
         local a, b, yd, flown = data.legs[i][1], data.legs[i][2], data.legs[i][3], data.legs[i][4]
         local ia, ib = taxiIdx[a], taxiIdx[b]
         if ia and ib then
@@ -285,6 +287,7 @@ local function BuildGraph(ctx)
     -- the dock for the next one.
     local hops = {}           -- node index -> { { to = idx, sec, edge }, ... }
     for i = 1, #(data.edges or {}) do
+        if i % 8 == 0 then Pause() end
         local e = data.edges[i]
         -- Anyone may ride the other side's transport past its guards: kept,
         -- priced so it is only taken when nothing else gets there.
@@ -318,6 +321,7 @@ local function BuildGraph(ctx)
     -- Teleports: from the start only, waiting out a short cooldown if needed.
     local teleports = {}
     for i = 1, #(data.abilities or {}) do
+        if i % 8 == 0 then Pause() end
         local a = data.abilities[i]
         local dest
         if a.bind then
@@ -1286,6 +1290,7 @@ local function KnownFlightNodes(data)
         if n.m then maps[n.m] = true end
     end
     for m in pairs(maps) do
+        Pause()
         local ok, list = pcall(C_TaxiMap.GetTaxiNodesForMap, m)
         if ok and list then
             for i = 1, #list do
@@ -1310,6 +1315,7 @@ local function MarkerPresent(m, name)
     local now = GetTime and GetTime() or 0
     local c = markerCache[m]
     if not c or now - c.at >= CACHE_SECONDS then
+        Pause()
         local names, count = {}, 0
         local ok, ids = pcall(C_AreaPoiInfo.GetAreaPOIForMap, m)
         if ok and ids then
@@ -1473,17 +1479,20 @@ end
 
 local function OwnedSets(rules)
     if ownedSets then return ownedSets end
-    ownedSets = {}
+    -- Kept once whole: a paused plan's half list is no answer to another caller.
+    local owned = {}
     local J = C_MountJournal
     local ids = J and J.GetMountIDs and J.GetMountIDs()
     for i = 1, ids and #ids or 0 do
+        if i % 32 == 0 then Pause() end
         local _, _, _, _, _, _, _, _, _, hidden, collected = J.GetMountInfoByID(ids[i])
         if collected and not hidden then
             local set = rules.types[select(5, J.GetMountInfoExtraByID(ids[i]))]
-            if set then ownedSets[set] = true end
+            if set then owned[set] = true end
         end
     end
-    return ownedSets
+    ownedSets = owned
+    return owned
 end
 
 -- The capability the game picks: the first whose needs are met, a map's
