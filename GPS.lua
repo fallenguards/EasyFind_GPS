@@ -6729,14 +6729,58 @@ function GPS.DragProbe()
     return out
 end
 
+-- A frame's edges on the screen and whether it has a size of its own;
+-- nil where the client keeps them to itself.
+function GPS.ScreenEdges(f)
+    if f.IsAnchoringRestricted and f:IsAnchoringRestricted() then return nil end
+    local l, b, w, h = f:GetRect()
+    if issecretvalue and (issecretvalue(l) or issecretvalue(b) or issecretvalue(w) or issecretvalue(h)) then return nil end
+    if not l then return nil end
+    local s = f:GetEffectiveScale()
+    return l * s, b * s, (l + w) * s, (b + h) * s, w > 1 and h > 1
+end
+
+-- The highest level on a window's strata among the frames shown over the
+-- same spot, its own and its cast buttons aside.
+function GPS.LevelBeneath(window, root, depth)
+    local top, strata = 0, window:GetFrameStrata()
+    local l, b, r, t = GPS.ScreenEdges(window)
+    if not l then return top end
+    local own = {}
+    for i = 1, #castButtons do own[castButtons[i]] = true end
+    local function Walk(parent, left)
+        local kids = { parent:GetChildren() }
+        for i = 1, #kids do
+            local c = kids[i]
+            local shown = c ~= window and not own[c] and not c:IsForbidden() and c:IsShown()
+            if issecretvalue and issecretvalue(shown) then shown = false end
+            if shown then
+                local l2, b2, r2, t2, sized = GPS.ScreenEdges(c)
+                local over = l2 and l2 < r and r2 > l and b2 < t and t2 > b
+                if over and c:GetFrameStrata() == strata then top = mmax(top, c:GetFrameLevel()) end
+                -- A holder with no size still has windows in it.
+                if left > 0 and (over or not sized) then Walk(c, left - 1) end
+            end
+        end
+    end
+    Walk(root, depth)
+    return top
+end
+
 -- A GPS window on the game windows' layer: raised when it opens or is
 -- clicked, so it covers the bars and a bag opened after it covers it.
+-- Drawn as one layer: another window is over or under all of it.
 function GPS.RaiseLikeAWindow(window)
+    if window.SetFlattensRenderLayers then window:SetFlattensRenderLayers(true) end
     local function Lift()
         if window.docked then return end
+        window:SetToplevel(true)
         window:Raise()
-        -- Cast buttons hang from UIParent: back over their rows.
         if InCombatLockdown and InCombatLockdown() then return end
+        -- Raise leaves it under some addons' windows: over those by level.
+        local beneath = GPS.LevelBeneath(window, UIParent, 12)
+        if beneath >= window:GetFrameLevel() then window:SetFrameLevel(beneath + 1) end
+        -- Cast buttons hang from UIParent: back over their rows.
         for i = 1, #castButtons do
             local btn = castButtons[i]
             if btn:IsShown() and btn.row:IsVisible() then btn:SetFrameLevel(btn.row:GetFrameLevel() + 3) end
@@ -7302,6 +7346,7 @@ function GPS:Dock(slot)
     SaveDockSlot(slot)
     if popoutFrame then popoutFrame:Hide() end
     dockFrame.docked = true
+    dockFrame:SetToplevel(false)
     dockFrame.floating = nil
     dockFrame:Show()
     RenderDock(dockFrame)
