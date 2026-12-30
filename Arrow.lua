@@ -368,7 +368,7 @@ local SPOT_EVERY = 5           -- seconds a name's nearest known spot is kept
 -- extension): a face each in a strip, a count or mark in its corner, a bar
 -- along its foot by kind, lit while a living one of that name is near; the
 -- near one's (else the first's) name, count and loot on a plate under it.
-local TILE, TILE_GAP, TILE_BAR, TILE_PAD = 38, 4, 4, 3
+local TILE, TILE_GAP, TILE_BAR, TILE_PAD, TILE_ROUND = 38, 4, 4, 3, 8
 local TILE_COLOR = { npc = { 0.35, 0.85, 0.45 }, elite = { 1, 0.78, 0.2 }, mob = { 0.9, 0.3, 0.25 } }
 local NEAR_FILL = { 0.25, 0.8, 0.4, 0.22 }
 local VERB_MARK = { turnin = "?", accept = "!" }
@@ -593,9 +593,11 @@ local function TileKind(row)
     return row.kind == "kill" and "mob" or "npc"
 end
 
-local function TileBadge(row)
-    if row.have and row.need then return row.have .. "/" .. row.need end
-    return VERB_MARK[row.verb] or ""
+-- A count in white, a quest's mark in its yellow.
+local function SetBadge(btn, row)
+    local counted = row.have and row.need
+    btn.badge:SetText(counted and (row.have .. "/" .. row.need) or VERB_MARK[row.verb] or "")
+    btn.badge:SetTextColor(1, counted and 1 or 0.82, counted and 1 or 0)
 end
 
 -- A creature's model for the face: by its id where the catalog has it
@@ -623,12 +625,22 @@ local function TileParts(btn)
     bar:SetHeight(TILE_BAR)
     btn.bar = bar
     local glow = btn:CreateTexture(nil, "BACKGROUND", nil, 1)
-    glow:SetAllPoints(btn)
+    -- In from the edge, clear of the plate's round corners.
+    glow:SetPoint("TOPLEFT", btn, "TOPLEFT", TILE_PAD, -TILE_PAD)
+    glow:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -TILE_PAD, TILE_PAD)
     glow:SetColorTexture(NEAR_FILL[1], NEAR_FILL[2], NEAR_FILL[3], NEAR_FILL[4])
     btn.glow = glow
-    local badge = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local badge = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
     badge:SetPoint("BOTTOMRIGHT", face, "BOTTOMRIGHT", -1, 1)
     btn.badge = badge
+end
+
+-- The plate, a frame of its own: behind a tile's face with small corners,
+-- in front with round ends under a pill's words, which are its own.
+local function PlateBehind(btn, behind)
+    local look, level = btn.look, btn:GetFrameLevel()
+    look:SetFrameLevel(behind and mmax(0, level - 1) or level + 1)
+    if ns.SetRoundedRectBarHeight then ns.SetRoundedRectBarHeight(look, behind and 2 * TILE_ROUND or nil) end
 end
 
 -- A target button worn as a tile, or back to its pill.
@@ -640,6 +652,7 @@ local function WearTile(btn, row)
         btn.w = TILE
         btn:SetSize(TILE, TILE + TILE_BAR)
         btn:SetHighlightTexture(HILITE_ICON, "ADD")
+        PlateBehind(btn, true)
     end
     for _, part in ipairs({ btn.face, btn.bar, btn.badge }) do part:Show() end
     local display = TileDisplay(row)
@@ -653,7 +666,7 @@ local function WearTile(btn, row)
     end
     local c = TILE_COLOR[TileKind(row)]
     btn.bar:SetColorTexture(c[1], c[2], c[3], 1)
-    btn.badge:SetText(TileBadge(row))
+    SetBadge(btn, row)
 end
 
 local function WearPill(btn)
@@ -661,6 +674,7 @@ local function WearPill(btn)
     btn.tiled, btn.label = nil, nil
     for _, part in ipairs({ btn.face, btn.bar, btn.badge, btn.glow }) do part:Hide() end
     btn:SetHighlightTexture(HILITE_PILL, "ADD")
+    PlateBehind(btn, false)
 end
 
 -- Whether a living one of that name is the target or on a nameplate; a
@@ -836,7 +850,7 @@ local function CardTick()
         local row = btn and btn.tiled and btn.row
         if row then
             local now = newest[row.name] or row
-            btn.badge:SetText(TileBadge(now))
+            SetBadge(btn, now)
             local lit = NearNamed(row.name)
             btn.glow:SetShown(lit)
             first = first or now

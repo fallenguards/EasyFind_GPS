@@ -20,6 +20,9 @@ local function fresh(opts)
         f.SetSize = function(_, w, h) size = { w, h } end
         f.GetSize = function() return size[1], size[2] end
         f.SetFrameStrata = function() end
+        local level = 5
+        f.GetFrameLevel = function() return level end
+        f.SetFrameLevel = function(_, l) level = l end
         return f
     end
     -- With an arrow to build (opts.aim), its frames take any other call.
@@ -47,6 +50,7 @@ local function fresh(opts)
             local said = ""
             t.SetText = function(_, v) said = v == nil and "" or tostring(v) end
             t.GetText = function() return said end
+            t.SetTextColor = function(_, r, g, b) t.color = { r, g, b } end
             return t
         end
         f.SetCooldown = function(_, start, duration) f.swipe = { start, duration } end
@@ -125,10 +129,12 @@ local function fresh(opts)
         WorldPos = function() return NPC_SPOT.ci, NPC_SPOT.wx, NPC_SPOT.wy end,
     }
     local madePlates = {}
+    ns.SetRoundedRectBarHeight = function(p, h) p.barHeight = h end
     ns.GPSWorldPin = {
         NewPlate = function(parent)
             local p = Lenient(sized(H.newFrame()))
             p.parent = parent
+            p:SetFrameLevel((parent and parent.GetFrameLevel and parent:GetFrameLevel() or 0) + 1)
             madePlates[#madePlates + 1] = p
             local text = H.newFrame()
             local shown = ""
@@ -809,10 +815,30 @@ function tests.tiles_onlyWhereTheCallerAsks_aGuidesPlainRowsKeepTheirButtons()
     H.assertEq(w.button(1).bar.color[1], 0.9, "a creature to kill: the red bar")
 end
 
+-- The plate is a child frame, drawn over its button's own art by default.
+function tests.tiles_plateLiesBehindTheFace_andBackInFrontUnderAPillsWords()
+    local w = fresh()
+    w.Arrow.SetTargets(Tiles({ PILLAGER, MCBRIDE }))
+    for i = 1, 2 do
+        local btn = w.button(i)
+        H.assertTrue(btn.look:GetFrameLevel() < btn:GetFrameLevel(), "tile " .. i .. ": its plate behind its face")
+        H.assertEq(btn.look.barHeight, 16, "with small corners, not a disc")
+    end
+    w.Arrow.SetTargets({ { name = "Defias Pillager", kind = "kill" } })
+    local btn = w.button(1)
+    H.assertNil(btn.tiled, "a plain list: a pill again")
+    H.assertTrue(btn.look:GetFrameLevel() > btn:GetFrameLevel(), "its words, the plate's own, in front")
+    H.assertNil(btn.look.barHeight, "and round ends")
+    w.Arrow.SetTargets(Tiles({ PILLAGER }))
+    H.assertTrue(btn.look:GetFrameLevel() < btn:GetFrameLevel(), "a tile once more: behind")
+end
+
 function tests.tiles_markTheirVerbs_andColorByKind()
     local w = fresh()
     w.Arrow.SetTargets(Tiles({ MCBRIDE, RUFFIAN }))
     H.assertEq(w.button(1).badge:GetText(), "?", "a hand-in: the question mark")
+    H.assertEq(w.button(1).badge.color[3], 0, "in a quest mark's yellow")
+    H.assertEq(w.button(2).badge.color[3], 1, "a count in white")
     H.assertEq(w.faces[w.button(1).face], 1100, "no id: the face by its name")
     H.assertEq(w.button(1).bar.color[2], 0.85, "an NPC: green")
     H.assertEq(w.button(2).badge:GetText(), "0/1")
