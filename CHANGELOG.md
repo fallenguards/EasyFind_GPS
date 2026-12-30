@@ -4,6 +4,18 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.20.2] - 2026-12-30
+
+### Fixed
+- **Short freeze with a route set**: finding a route no longer stops the game for a moment, which showed most on retail right after logging in or reloading with a route set
+- **Box under the arrow**: its text no longer runs into the box's round ends
+
+### Technical Notes
+- **Box under the arrow**: a line another extension adds to the box, like the progress the EasyFind: RestedXP Extension shows, has its own switch in the GPS settings once that extension has shown it
+- **For extensions**: an extension can show a run of many stops as one route, with its progress and a clickable line in the box under the arrow
+
+---
+
 ## [1.20.1] - 2026-12-29
 
 ### Fixed
