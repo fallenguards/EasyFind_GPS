@@ -7479,6 +7479,9 @@ function GPS.MenuRows(f)
     end
     if route and not route.arrived then
         defs[#defs + 1] = { kind = "action", label = L["GPS_ALONG"], onClick = function() GPS:SearchAlong(f) end }
+        if ns.GPSTrip and ns.GPSTrip.Shorter(route) then
+            defs[#defs + 1] = { kind = "action", label = L["GPS_SHORTEST_ORDER"], onClick = ns.GPSTrip.Shorten }
+        end
     end
     -- The Era look has no tracking button beside the title.
     if f.look == "era" and route then

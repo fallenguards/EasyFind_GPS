@@ -106,6 +106,67 @@ function tests.build_unpricedLegLeavesNoTotal()
     H.assertNil(total)
 end
 
+-- The stops from the start in the order of the shortest way through them,
+-- a stop on another continent last.
+local function Shortest(stops, start)
+    local Trip, route, _, ns = Load({ stops = stops })
+    ns.GPS.WorldPos = function(mapID, x, y) return mapID == 9 and 1 or 0, x * 1000, y * 1000 end
+    ns.GPS.PlayerStart = function() return { ci = 0, wx = 0, wy = 0 } end
+    ns.GPS.Start = function() return start end
+    return Trip, route
+end
+local function Named(list)
+    local names = {}
+    for i = 1, #list do names[i] = list[i].name end
+    return table.concat(names, " ")
+end
+
+function tests.shorten_putsTheStopsInTheShortestOrder()
+    local a, b, c = { name = "A", mapID = 1, x = 0.1, y = 0 }, { name = "B", mapID = 1, x = 0.3, y = 0 }, { name = "C", mapID = 1, x = 0.6, y = 0 }
+    local far = { name = "Far", mapID = 9, x = 0, y = 0 }
+    local Trip, route = Shortest({ far, c, a, b })
+    H.assertNotNil(Trip.Shorter(route), "offered")
+    Trip.Shorten()
+    H.assertEq(Named(route.stops), "A B C Far")
+    H.assertEq(route.planned.dest.name, "Far", "planned again, to the new last stop")
+    H.assertNil(Trip.Shorter(route), "in it already: nothing to offer")
+    Trip, route = Shortest({ a, b, c }, { name = "S", mapID = 1, x = 0.9, y = 0 })
+    Trip.Shorten()
+    H.assertEq(Named(route.stops), "C B A", "from the start as set")
+end
+
+-- The nearest next alone passes the near side twice.
+function tests.shorten_beatsTheNearestNextAlone()
+    local spots = {}
+    for i, at in ipairs({ { 0.1, 0.1 }, { -0.16, 0 }, { 0.35, 0 }, { -0.8, 0 } }) do
+        spots[i] = { name = "P" .. i, mapID = 1, x = at[1], y = at[2] }
+    end
+    local Trip = Shortest(spots)
+    local order = Trip.ShortestOrder(spots, { ci = 0, wx = 0, wy = 0 })
+    H.assertEq(Named(order), "P3 P1 P2 P4")
+end
+
+-- A stretch turned round is no cure for every order: the player's own can
+-- be the shorter one.
+function tests.shorten_neverOffersALongerOrder()
+    local spots = {}
+    for i, at in ipairs({ { 0.2, -0.7 }, { 0.8, -0.2 }, { 0.2, 0.6 }, { 0.2, 0.9 }, { -0.9, 0.8 } }) do
+        spots[i] = { name = "P" .. i, mapID = 1, x = at[1], y = at[2] }
+    end
+    local Trip, route = Shortest(spots)
+    H.assertTrue(Named(Trip.ShortestOrder(spots, { ci = 0, wx = 0, wy = 0 })) ~= Named(spots), "another order is found")
+    H.assertNil(Trip.Shorter(route), "a longer one is not offered")
+end
+
+function tests.shorten_leavesOneStopAndAnUnknownPlaceAlone()
+    local Trip, route, _, ns = Load({ stops = { { name = "A", mapID = 1, x = 0.1, y = 0 } } })
+    ns.GPS.PlayerStart = function() return { ci = 0, wx = 0, wy = 0 } end
+    H.assertNil(Trip.Shorter(route))
+    route.stops[2] = { name = "B", mapID = 1, x = 0, y = 0 }
+    ns.GPS.WorldPos = function() return nil end
+    H.assertNil(Trip.Shorter(route))
+end
+
 -- The editor's drag (Editor:LayDrag): the dragged row rides with the
 -- cursor, the others step into the order its drop makes, and the button
 -- up ends it whether or not the grip hears the drop (a grip hidden

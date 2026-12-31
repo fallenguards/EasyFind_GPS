@@ -161,6 +161,87 @@ function Trip.Reorder(i, j)
     Trip.Navigate({ quiet = true })
 end
 
+-- The stops' shortest order --------------------------------------------------
+
+local APART = 1e7   -- the yards a change of continent counts as
+
+local function Yards(a, b)
+    if a.ci ~= b.ci then return APART end
+    return msqrt((a.wx - b.wx) ^ 2 + (a.wy - b.wy) ^ 2)
+end
+
+-- stops in the order of the shortest way through them all from `from`, as
+-- the crow flies: the nearest next, then a stretch turned round while that
+-- shortens it. Nil when a stop's place in the world is unknown.
+function Trip.ShortestOrder(stops, from)
+    local left, path = {}, { from }
+    for i = 1, #stops do
+        local p = StopPoint(stops[i])
+        if not p then return nil end
+        p.stop = stops[i]
+        left[i] = p
+    end
+    while #left > 0 do
+        local best = 1
+        for i = 2, #left do
+            if Yards(path[#path], left[i]) < Yards(path[#path], left[best]) then best = i end
+        end
+        path[#path + 1] = tremove(left, best)
+    end
+    local n, shorter = #path, true
+    while shorter do
+        shorter = false
+        for i = 2, n - 1 do
+            for j = i + 1, n do
+                local now = Yards(path[i - 1], path[i]) + (j < n and Yards(path[j], path[j + 1]) or 0)
+                local turned = Yards(path[i - 1], path[j]) + (j < n and Yards(path[i], path[j + 1]) or 0)
+                if turned < now - 1 then
+                    local a, b = i, j
+                    while a < b do
+                        path[a], path[b] = path[b], path[a]
+                        a, b = a + 1, b - 1
+                    end
+                    shorter = true
+                end
+            end
+        end
+    end
+    local order = {}
+    for i = 2, n do order[i - 1] = path[i].stop end
+    return order
+end
+
+local function Length(stops, from)
+    local total, at = 0, from
+    for i = 1, #stops do
+        local p = StopPoint(stops[i])
+        total, at = total + Yards(at, p), p
+    end
+    return total
+end
+
+-- The route's stops in their shortest order, nil when theirs is as short.
+-- An extension's run keeps its own.
+function Trip.Shorter(route)
+    local g = ns.GPS
+    local stops = route and Stops(route)
+    if not stops or #stops < 2 or Trip.Run(route) then return nil end
+    local start = g.Start and g.Start()
+    local from = start and StopPoint(start) or g.PlayerStart and g.PlayerStart()
+    if not (from and from.ci) then return nil end
+    local order = Trip.ShortestOrder(stops, from)
+    if not order or Length(order, from) > Length(stops, from) - 1 then return nil end
+    return order
+end
+
+function Trip.Shorten()
+    local route = Route()
+    local order = Trip.Shorter(route)
+    if not order then return end
+    for i = 1, #order do route.stops[i] = order[i] end
+    Trip.Navigate({ quiet = true })
+end
+
 -- Along the way ------------------------------------------------------------
 
 local function World(p)
