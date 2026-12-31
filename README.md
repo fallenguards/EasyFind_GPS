@@ -14,6 +14,7 @@ Retail, WoW Forever, Classic Era, TBC Anniversary and Mists Classic.
 - The steps in a small window, on the map's GPS page or in the objective tracker.
 - An arrow at your character along the walk, the route on the map and the minimap, and a beacon where the current step leads.
 - Trips with several stops, a search along the route, and routes shared as a link in chat.
+- "Put stops in the shortest order" in the GPS's right-click menu, when a trip's stops could be visited in a shorter order.
 - A red warning where the route crosses creatures far above your level.
 - On WoW Forever, Classic Era and TBC Anniversary, walks follow the ground: around cliffs and water, down the ledges you can take, and around dangerous ground when you ask.
 - With TomTom installed, directions to the waypoint its arrow points at, and a TomTom waypoint at your route's end, each if you turn it on.

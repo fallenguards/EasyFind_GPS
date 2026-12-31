@@ -4,6 +4,13 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.21.0] - 2026-12-31
+
+### Added
+- **Stops in the shortest order**: on a route with several stops, right-click the GPS window, or its header in the objective tracker, and pick "Put stops in the shortest order" to visit them in a shorter order. The entry is there when another order is shorter
+
+---
+
 ## [1.20.2] - 2026-12-30
 
 ### Fixed
