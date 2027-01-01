@@ -4,6 +4,16 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.21.1] - 2027-01-01
+
+### Fixed
+- **GPS window and other windows**: another addon's window no longer shows between the parts of the GPS window, and a click on the GPS window brings it in front of any other window
+
+### Technical Notes
+- **For extensions**: a target an extension shows as a tile under the arrow now has its icon, bar and count in front of the tile's dark plate. The plate covered them
+
+---
+
 ## [1.21.0] - 2026-12-31
 
 ### Added
