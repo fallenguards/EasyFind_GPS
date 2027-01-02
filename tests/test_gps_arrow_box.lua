@@ -577,5 +577,35 @@ function tests.theTextSize_hasItsRowAndTakesEffectAtOnce()
         "the plate is built at it")
 end
 
+-- The Style flyout of a Target button's menu: one row a look, the one in
+-- use ticked, Pictures only while the list up gives them.
+function tests.theStyleFlyout_listsTheLooks_andPicksOne()
+    local style, offers, hidden = "picture", true, 0
+    local env = setmetatable({ GPS = {}, L = KEYED_L, MENU_CHECK = "check", HideMenus = function() hidden = hidden + 1 end,
+                               ns = { GPSArrow = { TargetStyle = function() return style end,
+                                                   SetTargetStyle = function(v) style = v end,
+                                                   TargetOffersPictures = function() return offers end } } },
+        { __index = _G })
+    local src = Source("GPS.lua")
+    local chunk = Cut(src, "function GPS.TargetStyles()", "\nend\n") .. Cut(src, "function GPS.TargetStyleMenu()", "\nend\n")
+    assert(load(chunk, "=GPS.lua TargetStyle", "t", env))()
+    local menu = env.GPS.TargetStyleMenu()
+    H.assertEq(menu.kind, "submenu")
+    H.assertEq(menu.label, "GPS_STYLE")
+    local rows = menu.rows()
+    H.assertEq(#rows, 3)
+    H.assertEq(rows[1].text, "GPS_TARGET_STYLE_PICTURES")
+    H.assertTrue(rows[1].picked, "the look in use is ticked")
+    H.assertFalse(rows[2].picked)
+    rows[2].onClick()
+    H.assertEq(style, "name")
+    H.assertEq(hidden, 1, "the menu closes on the pick")
+    H.assertTrue(menu.rows()[2].picked)
+    offers = false
+    rows = menu.rows()
+    H.assertEq(#rows, 2, "no pictures to offer: names and icons")
+    H.assertEq(rows[1].text, "GPS_TARGET_STYLE_NAMES")
+end
+
 local pass, fail, failures = H.runSuite("GPSArrowBox", tests)
 return { pass = pass, fail = fail, failures = failures }

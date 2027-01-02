@@ -7233,6 +7233,31 @@ function GPS.ArrowBoxSizeRow()
     return { text = L["GPS_ARROW_BOX_SIZE_MENU"], submenu = rows }
 end
 
+-- The Target buttons' looks, as the settings page's choice lists them.
+function GPS.TargetStyles()
+    return { { label = L["GPS_TARGET_STYLE_PICTURES"], value = "picture" }, { label = L["GPS_TARGET_STYLE_NAMES"], value = "name" },
+             { label = L["GPS_TARGET_STYLE_ICONS"], value = "icon" } }
+end
+
+-- The Style flyout of a Target button's own menu: pictures only where the
+-- list up gives them.
+function GPS.TargetStyleMenu()
+    return { kind = "submenu", label = L["GPS_STYLE"], rows = function()
+        local Arrow = ns.GPSArrow
+        local current, rows = Arrow.TargetStyle(), {}
+        for _, style in ipairs(GPS.TargetStyles()) do
+            if style.value ~= "picture" or Arrow.TargetOffersPictures() then
+                local on = current == style.value
+                rows[#rows + 1] = { text = style.label, icon = on and MENU_CHECK or nil, picked = on, onClick = function()
+                    Arrow.SetTargetStyle(style.value)
+                    HideMenus()
+                end }
+            end
+        end
+        return rows
+    end }
+end
+
 -- Learning flight paths on the way and the advice lines under the route;
 -- under a line, which steps the list shows (the next alone: the window's).
 function GPS.PlanningMenu(f)
@@ -8573,8 +8598,8 @@ do
             Check("useIcons", L["GPS_USE_ICONS"], L["GPS_USE_ICONS_TT"], Arrow.UseIcons, Arrow.SetUseIcons, nil, true)
             Check("targetPairs", L["GPS_TARGET_PAIRS"], L["GPS_TARGET_PAIRS_TT"], Arrow.TargetPairs, Arrow.SetTargetPairs,
                 nil, true)
-            Check("targetIconsOnly", L["GPS_TARGET_ICONS_ONLY"], L["GPS_TARGET_ICONS_ONLY_TT"], Arrow.TargetIconsOnly,
-                Arrow.SetTargetIconsOnly)
+            Choice("targetStyle", L["GPS_TARGET_STYLE"], L["GPS_TARGET_STYLE_TT"], GPS.TargetStyles(), "picture",
+                Arrow.TargetStyle, Arrow.SetTargetStyle)
         end
         if GPS.TomTom then GPS.TomTom.AddRows(Check) end
         return rows
@@ -8724,7 +8749,7 @@ do
         PaintSwatches()
 
         Section(L["GPS_SEC_ARROW"])
-        for _, key in ipairs({ "gpsTargetMark", "beacon", "beaconSize", "arrowTextSize", "units", "plateOpacity" }) do
+        for _, key in ipairs({ "targetStyle", "gpsTargetMark", "beacon", "beaconSize", "arrowTextSize", "units", "plateOpacity" }) do
             Place(key)
         end
         Key(L["GPS_TARGET_BIND"], "CLICK EasyFindGPSTarget:LeftButton")
@@ -8732,7 +8757,7 @@ do
         for i, line in ipairs(GPS.BOX_LINES) do lines[i] = line.key end
         Ticks(L["GPS_BOX_LINES"], lines)
         for _, key in ipairs({ "gpsArrow", "gpsArrowBox", "gpsFlightTimer", "plateBorder", "gpsBeaconRise", "gpsBeaconHeight",
-                "arrowUnlocked", "targetButtons", "targetPairs", "targetIconsOnly", "useIcons" }) do
+                "arrowUnlocked", "targetButtons", "targetPairs", "useIcons" }) do
             Place(key)
         end
 

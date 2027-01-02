@@ -392,6 +392,16 @@ function Arrow.TargetIconsOnly()
     return db ~= nil and db.gpsTargetIconsOnly == true
 end
 
+-- The Target buttons' look: "picture" (a guide's creatures as pictures where
+-- it gives them, names otherwise), "name" (a name with its mark) or "icon"
+-- (icons alone, a name on hover).
+function Arrow.TargetStyle()
+    local db = DB()
+    if db and db.gpsTargetIconsOnly == true then return "icon" end
+    if db and db.gpsTargetPictures == false then return "name" end
+    return "picture"
+end
+
 -- The Target buttons under the arrow (on unless switched off); off, the
 -- bound key still walks the same names.
 function Arrow.TargetButtonsShown()
@@ -476,6 +486,7 @@ local function TargetMenu(btn)
     if not isUse then
         defs[#defs + 1] = { kind = "check", label = ns.L["GPS_TARGET_BUTTONS"], tooltip = ns.L["GPS_TARGET_BUTTONS_TT"],
             get = Arrow.TargetButtonsShown, set = function(on) Arrow.SetTargetButtons(on) end }
+        defs[#defs + 1] = ns.GPS.TargetStyleMenu()
     end
     ns.ShowTogglePopup("EasyFindGPSTargetMenu", anchor, defs, {})
 end
@@ -1311,11 +1322,32 @@ function Arrow.SetTargetPairs(on)
     TargetTick()
 end
 
+-- Pictures only in the picture style, for a list that gives them.
+local function ApplyTiles()
+    target.tiles = target.guide ~= nil and target.guide.tiles == true and Arrow.TargetStyle() == "picture" or nil
+end
+
 function Arrow.SetTargetIconsOnly(on)
     local db = DB()
     if not db then return end
     if on then db.gpsTargetIconsOnly = true else db.gpsTargetIconsOnly = nil end
+    ApplyTiles()
     TargetTick()
+end
+
+-- Icons only leaves the choice between pictures and names as it was.
+function Arrow.SetTargetStyle(style)
+    local db = DB()
+    if not db then return end
+    if style == "icon" then db.gpsTargetIconsOnly = true else db.gpsTargetIconsOnly = nil end
+    if style == "name" then db.gpsTargetPictures = false elseif style == "picture" then db.gpsTargetPictures = nil end
+    ApplyTiles()
+    TargetTick()
+end
+
+-- Whether the list up can show as pictures (a guide's, with what they need).
+function Arrow.TargetOffersPictures()
+    return target.guide ~= nil and target.guide.tiles == true
 end
 
 function Arrow.SetTargetButtons(on)
@@ -1331,7 +1363,7 @@ end
 -- have, need, item, chance where it knows them (the Polestar extension).
 function Arrow.SetTargets(list)
     target.guide = type(list) == "table" and #list > 0 and list or nil
-    target.tiles = target.guide ~= nil and list.tiles == true or nil
+    ApplyTiles()
     target.walkFrom = nil
     wipe(target.closedNames)
     TargetSync()

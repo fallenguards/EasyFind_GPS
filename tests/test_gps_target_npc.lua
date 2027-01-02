@@ -127,6 +127,7 @@ local function fresh(opts)
         ShownRoute = function() return state.route end,
         PlayerWorldPos = function() return player.ci, player.x, player.y end,
         WorldPos = function() return NPC_SPOT.ci, NPC_SPOT.wx, NPC_SPOT.wy end,
+        TargetStyleMenu = function() return { kind = "submenu", label = "Style" } end,
     }
     local madePlates = {}
     ns.SetRoundedRectBarHeight = function(p, h) p.barHeight = h end
@@ -162,7 +163,7 @@ local function fresh(opts)
     ns.ShowHintTooltip = function(owner, _, title) hint.owner, hint.title = owner, title end
     ns.HideHintTooltip = function() hint.owner = nil end
     H.loadModule("Arrow.lua", env, ns)
-    local w = { Arrow = ns.GPSArrow, env = env, player = player, state = state, combat = combat, ticks = ticks, db = db,
+    local w = { Arrow = ns.GPSArrow, gps = ns.GPS, env = env, player = player, state = state, combat = combat, ticks = ticks, db = db,
                 menu = menu, frames = frames, tip = tip, hint = hint, cooldowns = cooldowns, units = units,
                 bags = bags, faces = faces, plates = madePlates }
     function w.button(i)
@@ -313,7 +314,7 @@ function tests.aRightClick_opensAMenu_whoseCloseClosesItForThisRoute()
     H.assertEq(btn:GetAttribute("type"), "macro", "the left still targets")
     btn.rowMenu(btn)
     H.assertEq(w.menu.name, "EasyFindGPSTargetMenu")
-    H.assertEq(#w.menu.defs, 2, "Close, then the buttons' switch")
+    H.assertEq(#w.menu.defs, 3, "Close, the buttons' switch, then their style")
     H.assertEq(w.menu.defs[1].label, "Close")
     H.assertEq(w.menu.defs[2].kind, "check")
     H.assertTrue(btn:IsShown(), "open, nothing closed yet")
@@ -1022,6 +1023,47 @@ function tests.theQuestAction_isRegistered()
     local src = f:read("*a")
     f:close()
     H.assertTrue(src:find('RegisterAction("gps", "setQuestTargets"', 1, true) ~= nil)
+end
+
+-- The look is the player's: a guide's pictures, its names with their mark,
+-- or icons alone. Pictures only where the list gives them.
+function tests.theStyle_swapsPicturesForNamesOrIcons()
+    local w = fresh()
+    w.state.route = nil
+    H.assertEq(w.Arrow.TargetStyle(), "picture", "as it was: pictures where a guide gives them")
+    w.Arrow.SetTargets(Tiles({ PILLAGER }))
+    H.assertTrue(w.button(1).tiled == true, "a picture")
+    H.assertTrue(w.Arrow.TargetOffersPictures())
+    w.Arrow.SetTargetStyle("name")
+    H.assertEq(w.db.gpsTargetPictures, false, "saved")
+    H.assertNil(w.button(1).tiled, "the same creature as a named button")
+    H.assertTrue(w.button(1).look.text:GetText():find("Defias Pillager", 1, true) ~= nil, "its name on it")
+    w.Arrow.SetTargetStyle("icon")
+    H.assertEq(w.db.gpsTargetIconsOnly, true)
+    H.assertNil(w.button(1).tiled)
+    H.assertNil(w.button(1).look.text:GetText():find("Defias Pillager", 1, true), "an icon alone")
+    H.assertEq(w.Arrow.TargetStyle(), "icon")
+    w.Arrow.SetTargetStyle("picture")
+    H.assertNil(w.db.gpsTargetPictures, "the default: nothing saved")
+    H.assertNil(w.db.gpsTargetIconsOnly)
+    H.assertTrue(w.button(1).tiled == true, "a picture again")
+    w.Arrow.SetTargets({ { name = "Defias Pillager", kind = "kill" } })
+    H.assertFalse(w.Arrow.TargetOffersPictures(), "a plain list has none to show")
+    H.assertNil(w.button(1).tiled)
+end
+
+-- A button's own menu: Close, the switch, then the Style flyout.
+function tests.aButtonsMenu_hasTheStyleFlyout()
+    local w = fresh()
+    w.state.route = nil
+    w.Arrow.SetTargets(Tiles({ PILLAGER }))
+    local btn = w.button(1)
+    btn.rowMenu(btn)
+    H.assertEq(#w.menu.defs, 3, "Close, the switch, Style")
+    H.assertEq(w.menu.defs[2].kind, "check")
+    H.assertNil(w.menu.defs[2].rows, "the switch has no flyout of its own")
+    H.assertEq(w.menu.defs[3].kind, "submenu")
+    H.assertEq(w.menu.defs[3].label, "Style")
 end
 
 local pass, fail, failures = H.runSuite("GPSTargetNpc", tests)
