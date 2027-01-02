@@ -4,6 +4,19 @@ All notable changes to EasyFind: GPS Navigation Extension are documented in this
 
 ---
 
+## [1.22.0] - 2027-01-02
+
+### Added
+- **Target button style**: right-click a Target button under the GPS arrow and pick "Style" to show your guide's targets as "Pictures", "Names" or "Icons only". The same choice is on the GPS settings page as "Target button style", in place of "Targets as icons only"
+
+### Changed
+- **Steps into cities on several levels**: a walk that ends inside one names the part of the city and says whether it is on a higher or lower level, like "Walk to Malcomb Wynn in The Apothecarium, on a lower level"
+
+### Fixed
+- **A guide's route replaced by a quest's**: with "Follow the quest you track" set to "Always", a route from a leveling guide that ends at a quest no longer gives way to directions for the quest you track
+
+---
+
 ## [1.21.1] - 2027-01-01
 
 ### Fixed
