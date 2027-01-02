@@ -270,6 +270,24 @@ function tests.always_aRouteAskedElsewhere_runsToItsEndFirst()
     H.assertEq(w.navigated[1].dest.questID, 5)
 end
 
+-- A guide's route ends at a quest of its own (one to accept there): it is
+-- a route asked elsewhere. Following's own, kept over a reload, gives way.
+function tests.always_anothersRouteEndingAtAQuest_runsToItsEndFirst()
+    local w = Load({ db = ALWAYS, watched = { 5 } })
+    w.GPS.Follow.Sync()
+    H.assertEq(#w.navigated, 1)
+    w.state.gone = { [9] = true }
+    w.on.routeStarted({ name = "a guide's stop", questID = 9 })
+    w.route = { dest = { name = "a guide's stop", questID = 9 } }
+    w.GPS.Follow.Sync()
+    H.assertEq(#w.navigated, 1, "the guide's route stays, a quest at its end or not")
+    local kept = Load({ db = ALWAYS, watched = { 3 }, route = { dest = { questID = 3, leader = "quest" } } })
+    kept.state.superTracked = 5
+    kept.GPS.Follow.Sync()
+    H.assertEq(#kept.navigated, 1, "following's own route to another quest gives way")
+    H.assertEq(kept.navigated[1].dest.questID, 5)
+end
+
 function tests.always_afterAnotherRoute_startsOver()
     local w = Load({ db = ALWAYS, watched = { 5 } })
     w.GPS.Follow.Sync()

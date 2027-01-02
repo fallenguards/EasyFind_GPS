@@ -589,7 +589,9 @@ function Follow.Sync()
             Follow.quest, Follow.sig = questID, sig
             return
         end
-        if not to then return end
+        -- Replaced only when it is following's own, for the quest followed
+        -- before; any other (a guide's stop at a quest) is reached first.
+        if not to or not (to == Follow.quest or route.dest.leader == "quest") then return end
     end
     if Follow.quest == questID and Follow.sig == sig then return end
     -- No place for it from here: looked at again with the log's next news.
